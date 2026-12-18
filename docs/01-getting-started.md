@@ -2,32 +2,40 @@
 
 ## Requirements
 
-- Node.js **22.6+** (the tests use native TypeScript stripping; CI uses Node 22)
-- npm
-- Optional: Python 3.12 and [uv](https://docs.astral.sh/uv/) for the [analyzer](09-analyzer.md)
+- Node.js **22.12 or newer** for the locked Vite version and native TypeScript test runner
+- npm and a browser with WebGL for 3D rendering
+- Optional Python 3.12 or 3.13 and [uv](https://docs.astral.sh/uv/) for the [analyzer](09-analyzer.md)
 
 ## Run the game locally
 
+From the root of a [CodeVerse checkout](../README.md#run-locally), install the locked dependencies and start Vite.
+
 ```bash
 cd viewer
-npm install --legacy-peer-deps
+npm ci
 npm run dev
 ```
 
 | Address | Page |
 |---|---|
-| <http://localhost:5173/> | The game |
-| <http://localhost:5173/explorer/> | The explorer |
+| <http://localhost:5173/> | Orbit hangar and [flight controls](03-gameplay.md#default-controls) |
+| <http://localhost:5173/?u=torvalds> | Hangar with a destination selected |
+| <http://localhost:5173/explorer/> | [Explorer](08-explorer.md) and the local history demo |
 | <http://localhost:5173/@torvalds> | The explorer, opened on a profile |
 
-The dev server also serves the GitHub proxy, the trending endpoint, the Oracle, and the
-multiplayer relay at `/api/play`, so multiplayer works locally out of the box. Open a second tab to
-fly with yourself.
+If Vite prints another port, use that port in the links above. The development server handles
+trending data, the optional GitHub proxy and Oracle, and the WebSocket relay at `/api/play`.
 
-`--legacy-peer-deps` is needed because some React Three Fiber packages have not yet declared
-support for React 19 in their peer ranges.
+To check multiplayer, open the same destination in two tabs. Choose distinct callsigns,
+launch both ships and press **Tab** to see the pilots board. For friendly fire protection,
+create a squad in the first hangar and use its invite link in the second tab.
+
+Public GitHub data needs network access. To try the bundled example, open **Local history viewer**
+in the Explorer footer and choose **Explore the demo**.
 
 ## Production build
+
+Run these commands in `viewer/`. The build produces both browser entry points.
 
 ```bash
 npm run build      # type-checks, then builds both pages into dist/
@@ -38,7 +46,7 @@ npm start          # serves dist/ plus all APIs and the relay on http://127.0.0.
 
 ## Environment variables
 
-None are required to play. All are server-side except `VITE_RELAY_URL`, which is built into the page and is not secret.
+The default local setup needs no credentials. The variables below are server-side except `VITE_RELAY_URL`, which is built into the page and is not secret.
 
 | Variable | Used by | Purpose |
 |---|---|---|
@@ -49,7 +57,7 @@ None are required to play. All are server-side except `VITE_RELAY_URL`, which is
 | `NVIDIA_API_KEY` or `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | Oracle | Optional AI commit explanations; see [oracle.md](oracle.md) |
 | `CODEVERSE_ORACLE_ENABLED` | Oracle on Vercel | Must be `true` to enable the Oracle there |
 
-Never put keys in client code or commit `.env`; it is git-ignored.
+Keep credentials out of client code and version control.
 
 ## Troubleshooting
 

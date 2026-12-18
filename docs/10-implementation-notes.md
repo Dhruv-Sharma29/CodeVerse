@@ -72,7 +72,22 @@ Dogfights button read "x Dogfights on" and pilots looked like "x Ada".
 and a five-second delay when switching off. The switch could get stuck on "Leaving…" when its timer
 was lost on a remount; that was fixed by deriving the timer from state.
 
-**What changed.** The design moved to **no peace mode**: every pilot in a universe can shoot every
-other pilot. The switch, the delay and the `p` field in the relay's `state` message were removed.
-The respawn shield remains the protection against being farmed at the spawn point.
+**What changed.** Removing the switch also removed its timer and the `p` field in the relay’s
+`state` message. Rivals can attack each other. The later [squad system](05-multiplayer.md)
+protects teammates from one another’s shots and supernovas. A short shield protects respawning pilots.
+
+## Distinguishing aliens from ships
+
+Using similar swept wings for both sides made enemies hard to identify during combat. The five
+alien species now have distinct body shapes, from the hunter’s curved pincers to the mothership’s
+layered shell. The [staged encounter](images/aliens.jpg) shows all five beside the player ship.
+Their mesh dimensions use the simulation’s collision radii, so the art can change independently
+of health, scoring and damage.
+
+## Keeping the repository map readable
+
+A nearly edge-on camera could collapse eight orbits into one strip. The overview now limits tilt
+and adjusts camera distance to the viewport. **Reset** returns to that framing. The label layout
+reserves the sun, map heading, controls and timeline as obstacles. Check the [layout diagnostics](07-testing.md#checks-that-are-not-unit-tests)
+when changing either the camera or the space used by controls.
 

@@ -1,55 +1,49 @@
-# codeverse — Documentation
+# CodeVerse documentation
 
-A multiplayer space game built from real GitHub data. Repositories are planets, recent commits
-are collectibles, and every GitHub account is a universe you can hyperjump into with other pilots.
-The original explorer is still part of the app at `/explorer/`.
+[Project home](../README.md) · [Play Orbit](https://codeverse-orbit.vercel.app/) · [Open Explorer](https://codeverse-orbit.vercel.app/explorer/)
 
-These docs are the design record and the reference. Read them in order the first time; use them
-as reference afterwards.
+## Choose a starting point
 
-## Reading order
+| I want to… | Guide |
+| --- | --- |
+| Fly a ship, dock at a repository or invite a squad | [Gameplay](03-gameplay.md) |
+| Read a recent commit or share a profile map | [Explorer](08-explorer.md) |
+| Replay a local repository’s history | [Export a bundle](09-analyzer.md) → [Open it in the viewer](08-explorer.md#local-history-viewer) |
+| Run both pages and the relay | [Getting started](01-getting-started.md) |
+| Find the source for a feature | [Viewer file guide](../viewer/README.md#where-to-make-changes) |
+| Host the app | [Deployment](06-deployment.md) |
 
-| # | Doc | What it settles |
-|---|---|---|
-| 00 | [Charter](00-charter.md) | Problem, scope, non-goals, what "done" means |
-| 01 | [Getting started](01-getting-started.md) | Install, run, build, environment variables, troubleshooting |
-| 02 | [Architecture](02-architecture.md) | Pages, modules, the frame loop, the server, design trade-offs |
-| 03 | [Gameplay](03-gameplay.md) | Ships, aliens, waves, multiplayer, the gate, the comet, the first flight |
-| 04 | [Simulation](04-simulation.md) | The step order, units, damage model, and what the tests pin down |
-| 05 | [Multiplayer protocol](05-multiplayer.md) | Rooms, every message, validation, limits, dogfights, trust model |
-| 06 | [Deployment](06-deployment.md) | Node server, Vercel, the Render relay, keeping it warm |
-| 07 | [Testing](07-testing.md) | Every suite, the manual checks, and what is not tested |
-| 08 | [Explorer](08-explorer.md) | The non-game explorer, the local history viewer, the Oracle |
-| 09 | [Analyzer](09-analyzer.md) | The Python exporter for full local Git history |
-| 10 | [Implementation notes](10-implementation-notes.md) | Where the build proved the plan or earlier code wrong, and why |
-| 11 | [Contributing](11-contributing.md) | Workflow, required checks, conventions |
+## How the two maps differ
 
-Reference: [bundle schema](bundle-schema.md) · [Oracle](oracle.md) · [GitHub proxy](github-proxy.md) ·
-[original build plan](PLAN.md) · [social layer proposal](social-layer.md). What is not done is in
-[`REMAINING.md`](../REMAINING.md).
+**Orbit** turns public repositories into a shared game. Score, hull strength and combat matter here. Squadmates ignore each other’s shots and supernovas, while rival pilots can attack. Progress stays in the browser.
 
-## The one-paragraph version
+**Explorer** maps public repositories in sectors of eight. Select a planet to see its branches, releases, contributors and recent commits. For local history, the viewer can also replay a JSON bundle exported from a Git checkout.
 
-Most "visualise your GitHub" projects stop at something you look at. This one is built around the
-opposite assumption: the data becomes interesting when it is a **place other people are in**. That
-means three things the visualisations skip. The game rules live in a plain simulation that runs the
-same in the browser and in tests. Multiplayer is a stateless relay rather than a game server, so the
-things everyone must agree on (the gate, the comet) are computed from the universe name and the clock
-instead of being sent. And there is **no peace mode**: every pilot can fight every other pilot, with
-each pilot's own client deciding when it was hit.
+Both views use the same planet styles. The primary language determines the terrain and palette. Stars, forks and time since the last push influence size.
 
-## Status
+## Engineering reference
 
-**Live and multiplayer on free hosting.** The game is served by Vercel and the relay by Render,
-kept warm during waking hours in India. 156 tests in `viewer/`, 5 in `analyzer/`. See
-[07](07-testing.md) for what is checked by hand and [`REMAINING.md`](../REMAINING.md) for what is not
-done.
+| Guide | Contents |
+| --- | --- |
+| [00 · Charter](00-charter.md) | Scope, design goals and success criteria |
+| [01 · Getting started](01-getting-started.md) | Requirements, installation, configuration and troubleshooting |
+| [02 · Architecture](02-architecture.md) | Browser entry points, rendering, shared modules and servers |
+| [03 · Gameplay](03-gameplay.md) | Controls, flight, missions, squads, alien waves and upgrades |
+| [04 · Simulation](04-simulation.md) | Frame order, units and damage rules |
+| [05 · Multiplayer](05-multiplayer.md) | Room protocol, validation, host handoff and trust boundaries |
+| [06 · Deployment](06-deployment.md) | Node, Vercel and the standalone relay |
+| [07 · Testing](07-testing.md) | Automated suites, browser checks and coverage gaps |
+| [08 · Explorer](08-explorer.md) | Repository maps, commit inspection and local playback |
+| [09 · Analyzer](09-analyzer.md) | Python exporter and optional notebook setup |
+| [10 · Implementation notes](10-implementation-notes.md) | Bugs, design changes and lessons from deployment |
+| [11 · Contributing](11-contributing.md) | Workflow, checks and conventions |
 
-## Conventions used in these docs
+## Data formats and services
 
-- Numbers (speeds, limits, intervals) are taken from the code. When you change a constant, change
-  the doc in the same commit.
-- "Choice" and "constraint" are used deliberately: a choice could be reversed by deciding
-  differently; a constraint needs money, infrastructure or a different design.
-- Code snippets are illustrative. The authoritative rules live in `viewer/src/game/sim.ts` and the
-  relay in `viewer/server/multiplayer.mjs`.
+- [Bundle schema](bundle-schema.md) describes the JSON exchanged by the analyzer and local viewer.
+- [GitHub proxy](github-proxy.md) covers the optional server token, caching and request limits.
+- [Oracle](oracle.md) explains how to enable AI commit explanations and what data a request includes.
+
+## Project history
+
+See [remaining work](../REMAINING.md) for current limits. The [original build plan](PLAN.md) and [social layer proposal](social-layer.md) record earlier design ideas. Use the numbered guides above for current behavior.

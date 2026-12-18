@@ -30,31 +30,39 @@ flowchart LR
 | Page | Entry | Purpose |
 |---|---|---|
 | `/` | `index.html` → `src/game/main.tsx` | The game |
-| `/explorer/` | `explorer/index.html` → `src/main.tsx` | The original explorer and local history viewer |
+| `/explorer/` | `explorer/index.html` → `src/main.tsx` | Repository map, commit inspector and local history viewer |
 | `/@handle` | Server renders `explorer/index.html` with profile metadata | Shareable explorer profile links |
 
-Both pages are separate Rollup inputs (`vite.config.ts`), so neither loads the other's code.
+[Vite](../viewer/vite.config.ts) builds the two HTML entry points separately. Both use the
+GitHub client, planet shaders and procedural star field. A game invite such as `/?u=torvalds`
+selects a destination in the hangar. The profile route `/@torvalds` opens Explorer.
 
 ## Game modules (`src/game/`)
 
 | File | Role |
 |---|---|
 | `sim.ts` | Pure simulation: universe creation, ships, aliens, bullets, planets, gate, supernova. No React, no three.js. Covered by `tests/orbitSim.test.mjs`. |
-| `GameScene.tsx` | React Three Fiber scene. Reads the simulation every frame and draws it with instanced meshes, particles and sprites. Also the lobby's ship preview. |
+| `GameScene.tsx` | React Three Fiber scene. Reads the simulation every frame and draws it with instanced meshes, particles and sprites. Also renders the hangar ship preview. |
 | `Hangar.tsx` | Ship, paint, callsign, destination, daily challenge and leaderboard controls. |
 | `FlightDeck.tsx` | Galaxy map, routes, squad invitations and pilot record. |
 | `career.ts` | XP, milestones, badges, mission selection and unlock rules. |
 | `airframe.ts` | Shared hull geometry and paint colours for the preview and flight. |
+| `xenofauna.ts` | Builds the five alien meshes and shaders. Vertex attributes control limb movement and glowing markings. |
+| `StarCloud.tsx` | Generates the seeded background stars and nebula used by both pages. |
 | `OrbitGame.tsx` | Coordinates launch, HUD, radar, dialogs, input, sound and networking. |
 | `Tutorial.tsx` | First-flight lessons and the controls sheet. |
 | `universe.ts` | Builds a universe from trending or a GitHub account. |
 | `net.ts` | WebSocket client with reconnection backoff. |
 | `game.css`, `hangar.css`, `flightDeck.css` | Flight HUD, launch screen and navigation panels. |
 
-The planets themselves are the explorer's shader worlds from `src/scene/World.tsx`, lit from the
-central sun in the game.
+## Repository maps and shared rendering
 
-### Frame flow
+- [Universe loading](../viewer/src/game/universe.ts) takes up to 18 trending entries or ranks the first page of an account’s repositories after removing forks.
+- [Planet styling](../viewer/src/github/planetStyle.ts) maps language to materials and combines stars, forks and push activity to set each planet’s size. [World](../viewer/src/scene/World.tsx) renders the surface, atmosphere and rings.
+- [Explorer](../viewer/src/github/Explorer.tsx) manages profile loading, search, eight-planet sectors and the commit inspector. [RepositorySystem](../viewer/src/scene/RepositorySystem.tsx) handles the camera, orbit motion and label placement. Both the overview and Orbit light the planets from the sun.
+- [App](../viewer/src/App.tsx) switches between GitHub browsing and local history playback. [Bundle validation](../viewer/src/bundle.ts) runs before the viewer allocates scene buffers.
+
+## Game frame flow
 
 1. A driver component calls `step(sim, input, dt, events)` in `useFrame` with priority −1, before anything renders.
 2. Scene components read the mutable simulation and update instance matrices directly, without React state.
@@ -69,11 +77,11 @@ rules testable in plain Node.
 | Module | Route | Notes |
 |---|---|---|
 | `trending.mjs` | `/api/trending` | Parses GitHub's monthly trending page; cached 30 minutes |
-| `github.mjs` | `/api/github/*` | Optional proxy for public GitHub routes with caching and per-client caps |
+| `github.mjs` | `/api/github`, `/api/github/status` | Optional proxy for public GitHub routes with caching and per-client caps |
 | `oracle.mjs` | `/api/oracle` | Optional AI commit explanations |
 | `profileHtml.mjs` | `/@handle` | Explorer page with per-profile share metadata |
 | `og.mjs` | `/api/og` | Share images |
-| `multiplayer.mjs` | `/api/play` | WebSocket relay; see [multiplayer.md](05-multiplayer.md) |
+| `multiplayer.mjs` | `/api/play` | WebSocket relay; see [multiplayer protocol](05-multiplayer.md) |
 | `start.mjs` | — | Production server: static `dist/` plus everything above |
 
 The same middlewares are mounted in Vite's dev and preview servers (`vite.config.ts`). On Vercel,

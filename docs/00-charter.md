@@ -17,14 +17,14 @@ A browser game served at `/`:
 
 - **Universes from real data.** The trending hub (GitHub's monthly trending repositories) and one
   universe per GitHub account (its public, non-fork repositories, ranked by importance). Planet
-  palette and surface come from language; size from repository size or stars.
+  palette and surface follow the primary language. Stars, forks and recent pushes influence planet size.
 - **A shared space.** Everyone in the same universe sees each other's ships, shots, thrown planets
   and supernovas through a small WebSocket relay.
 - **Something to do.** Alien waves with a boss every fifth wave, a gravity beam, commit satellites
   that charge a supernova, dogfights between rivals, a moving hyperjump gate, and a comet that
   links to the creator.
 
-The original explorer stays available at `/explorer/` for calm, analytical browsing.
+[Explorer](08-explorer.md) at `/explorer/` supports profile maps, commit inspection and local history playback.
 
 ## Scope for v1
 

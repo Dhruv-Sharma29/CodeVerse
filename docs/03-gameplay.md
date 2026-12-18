@@ -7,6 +7,23 @@
 3. **Charge** the supernova with commits and kills, then unleash it.
 4. **Find the gate** on the outer rim and **hyperjump** into any GitHub user's or organization's universe. Your score, kills, charge and commits come with you.
 
+## Default controls
+
+| Action | Keyboard and mouse |
+| --- | --- |
+| Aim | Move the mouse |
+| Thrust and reverse | **W** and **S** relative to the ship’s nose |
+| Strafe | **A** and **D** |
+| Boost and dash | Hold **Shift** to boost or tap **X** to dash |
+| Fire | Hold **Space** or the left mouse button |
+| Grab and fling | Hold **E** or the right mouse button, then release |
+| Supernova | **Q** at full charge |
+| Navigation | **G** opens the map. **Enter** docks or undocks. |
+| Multiplayer | **P** pings your position. **Tab** shows pilots. **1–6** send emotes. |
+| Display and audio | **H** shows controls. **F** toggles full screen. **M** toggles music. |
+
+The arrow keys also fly the ship. See [Settings](#settings) for remapping and [touch controls](#phones-tablets-and-full-screen) for phones and tablets.
+
 ## Universes
 
 | Universe | Planets |
@@ -14,9 +31,10 @@
 | Trending hub | Up to 18 of GitHub's monthly trending repositories |
 | `u:<login>` | Up to 18 of that account's public, non-fork repositories, ranked by importance |
 
-Planet palette and surface follow the repository's language; size follows repository size (or
-stars, for trending). Each planet's 14 most recent commits become satellites the first time you fly
-close to it.
+For an account, Orbit takes the first page of up to 100 public repositories ordered by last push,
+removes forks and keeps the 18 highest ranked. Stars, forks and push activity influence both rank
+and planet size. The primary language sets the palette and terrain. Up to 14 recent commits become
+satellites when you first fly close.
 
 ## Ships
 
@@ -220,7 +238,7 @@ leaves, new ones turn up.
 - **Follow-cam.** When another pilot shoots you down, the camera follows them until you respawn.
 - **Gamepad.** Standard layout (Xbox or PlayStation in the browser): left stick flies, right stick aims
   (centre it and aim assist picks targets), RT fires, LT is the gravity beam, A boosts, Y supernova,
-  X ping, B docks or undocks, Back/Select opens the pilots board.
+  X pings, LB dashes, B docks or undocks, Back/Select opens the pilots board.
 - **Music.** An ambient track generated live in the browser (pad chords Am–F–C–G and a soft arpeggio;
   no recordings), only while flying. **M** or the Controls sheet turns it off; **Sound off** silences
   everything. Effects and music go through a compressor so they stay full without clipping.
@@ -230,7 +248,7 @@ leaves, new ones turn up.
 
 ## Phones, tablets and full screen
 
-- **Touch controls.** Left stick to fly; buttons for **FIRE**, **GRAB**, **BOOST** (hold), **NOVA** and
+- **Touch controls.** Use the left stick to fly and the buttons for **FIRE**, **GRAB**, **BOOST** (hold), **DASH**, **NOVA** and
   **PING**. Two columns in portrait with FIRE under the right thumb; three columns in short landscape.
 - **Tilt to steer.** Tap **TILT** to fly by tilting the phone: tilt the top away to fly up the screen,
   toward you to fly down, left and right to steer. It calibrates to however you are holding the phone
@@ -253,7 +271,7 @@ with no server state.
 | **Meteor storm** | 40 s every 10 minutes (at :00, :10, :20… past the hour), announced 10 s before | Meteors cross the whole map on seeded paths. A hit costs 20 hull; shooting one gives +50. |
 | **Bounty** | Whenever two or more pilots are in a universe | The clear top scorer (at least 1,000) carries the bounty: BOUNTY on their name tag and on the pilots board. Shooting them down pays +500 on top of the usual +300. |
 | **Hold the gate** | Always | A gold ring of radius 22 around the hyperjump gate. Alone inside it you score +15 per second; any other live pilot inside makes it contested and nobody scores. |
-| **Daily challenge** | Each UTC day | A well-known GitHub account and a goal (collect commits or shoot down aliens) picked from the date, the same for everyone. The lobby offers it, the HUD tracks progress from when you arrive, and finishing pays +1,000 once per day. |
+| **Daily challenge** | Each UTC day | A well-known GitHub account and a goal (collect commits or shoot down aliens) picked from the date, the same for everyone. The hangar offers it, the HUD tracks progress from when you arrive, and finishing pays +1,000 once per day. |
 
 ## Leaderboards
 
@@ -268,7 +286,7 @@ game, and only if the relay's checks passed for the whole connection (see
 
 ## Settings
 
-**Settings** in the lobby or the HUD:
+Open **Settings** in the hangar or the HUD.
 
 - **Graphics:** Auto, High or Low. Low renders at 1x pixel density without antialiasing, with fewer
   background stars and belt asteroids. Auto picks Low on phones and tablets with four or fewer CPU
@@ -276,9 +294,9 @@ game, and only if the relay's checks passed for the whole connection (see
 - **Colours:** Standard or Colour-blind. The colour-blind palette replaces red-against-green with
   sky blue, orange, yellow and purple (the Okabe-Ito colours) for aliens, bullets, the radar and the
   good and bad colours in the HUD. Alien kinds also differ by shape.
-- **Keys (keyboards):** every action can be rebound. A key already in use swaps places with the old
-  one. Arrow keys, 1 to 6 for emotes and Esc always work and can't be rebound. The tutorial and the
-  Controls sheet show your bindings.
+- **Keys.** Reassigning a key swaps it with the previous binding. Arrow keys, **1–6** for emotes,
+  **7–9** for perks and **Esc** are reserved. Assigning **G** to another action leaves the **Map**
+  button available in the HUD. The tutorial and Controls sheet show your bindings.
 
 Settings are saved in the browser.
 

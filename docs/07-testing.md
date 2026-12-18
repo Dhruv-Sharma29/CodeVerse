@@ -1,7 +1,7 @@
 # 07 — Testing
 
 **156 tests in `viewer/`, 5 in `analyzer/`, no external network calls.** Every suite runs in plain Node
-(22.6+, native TypeScript stripping) or `pytest`. CI runs all of them, plus type-checking, lint and
+(22.12+, native TypeScript stripping) or `pytest`. CI runs all of them, plus type-checking, lint and
 the production build, on every push and pull request.
 
 ```console
@@ -45,8 +45,12 @@ $ cd ../analyzer && uv run pytest tests -q
 Some things only show up in a real browser or on the real hosting, so they were checked by hand
 and are listed here so nobody mistakes them for automated coverage:
 
-- **Rendering.** Lobby, hangar preview, combat with every alien type, the mothership bar, the gate
+- **Rendering.** Hangar preview, combat with every alien type, the mothership bar, the gate
   arrow, the comet, the waking message, and the phone layout were checked visually.
+- **Explorer.** Filter by language, change sectors and open a repository from its label and list row.
+  Check **Pause**, **Reset**, **Map key** and the profile timeline. At narrow widths, check that
+  the list and details appear below the map. Open `/explorer/?debug=layout` and inspect
+  `output[data-scene-measurement]` for sampled label overlaps and offscreen labels.
 - **Two pilots.** Two browser tabs as two pilots: seeing each other, hyperjumping together, a thrown
   planet moving on the other screen, dogfight damage arriving through the relay (100 → 76 for three
   hits), and the kill feed on both sides.
@@ -59,7 +63,6 @@ and are listed here so nobody mistakes them for automated coverage:
   sensors and iOS permission flow need a device).
 - Full screen and the home-screen install on real phones.
 - A physical gamepad (the mapping is unit-tested against the standard layout) and how the music sounds.
-
 - Several real players at once, and the relay under load.
 - Frame rate on low-end phones, especially with a mothership on screen.
 - GitHub's markup changing under the trending scraper (it fails visibly, but the failure is not

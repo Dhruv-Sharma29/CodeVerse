@@ -1,77 +1,72 @@
 # 08 — Explorer and local history viewer
 
-The explorer is CodeVerse's original, calmer view: browse GitHub as a planetary system without the
-game. It lives at **`/explorer/`**. Profile links (`/@handle`) open it directly with that user's
-universe and share-card metadata. The game at `/` reuses its shader planets and GitHub client.
+[Open Explorer](https://codeverse-orbit.vercel.app/explorer/) or [run it locally](01-getting-started.md) at [localhost:5173/explorer/](http://localhost:5173/explorer/). Choose **Play Orbit** to return to the game.
 
-## GitHub explorer
+![Explorer showing monthly star gains, labeled repository planets and map controls](images/explorer.jpg)
 
-```bash
-cd viewer
-npm install --legacy-peer-deps
-npm run dev   # then open http://localhost:5173/explorer/
-```
+## GitHub Explorer
 
-The opening universe uses **GitHub’s monthly trending feed**, preserving its
-ranking and showing star gains for the month. Enter a GitHub username (or profile
-URL) to map their public repositories into planets. Users and organizations are
-supported. Filter by repository or language, move between eight-planet sectors,
-and load additional repository pages when available.
+**Trending** opens GitHub’s monthly list in ranked order. The sidebar shows stars gained this month. The star counts beside planet names on larger screens show total stars.
 
-![Explorer showing the monthly trending repositories and their orbits](images/explorer.jpg)
+1. Enter a GitHub username, organization or profile URL, then choose **Explore**. **Spotlights** suggests profiles by topic.
+2. If the loaded repositories have different dates, the profile timeline shows when they appeared. Choose **Exit timeline** to show all loaded repositories. **Evolve Universe** restarts playback.
+3. Filter by repository, owner or language. Use the sector arrows to page through up to eight planets at a time. For larger profiles, **Load more repositories** fetches another page.
+4. Select a planet, its label or a row in the list. On a phone, scroll below the map for the list or repository details. **All planets** returns to the overview.
 
-Drag to orbit and scroll or pinch to zoom. **Reset** restores the camera framing.
-**Pause** holds the planets in place. **Map key** explains planet size, activity
-and the symbols in the map. **Spotlights** lists suggested profiles by topic.
-On phones, scroll below the map for the list or the selected repository’s details.
+To share a profile, use **Copy link**. A link such as [/@torvalds](https://codeverse-orbit.vercel.app/@torvalds) opens the Explorer. A [game invite](https://codeverse-orbit.vercel.app/?u=torvalds) opens the hangar with the same account selected.
 
-Select a planet to inspect up to **60 recent default-branch commits** as satellites.
-Click a satellite, choose a commit in the list, or play the timeline. Pausing loads
-its additions, deletions, and changed files. The first eight files are displayed
-from up to 100 fetched; **Read message, code & AI explanation** opens the full message, all returned files, and their line-numbered text diffs. GitHub links open the complete commit. This view is recent
-history, not a complete repository analysis. Import a local JSON bundle for the
-existing full first-parent history viewer.
+### Move around the map
 
-Planets use deterministic procedural terrain, oceans, ice, cloud patterns, gas
-bands, atmosphere rims, and optional decorative rings. Language determines the
-palette and surface family. Size uses repository KB for profiles and total stars
-for trending, where GitHub does not publish repository size. Planet identities
-stay consistent when filtering. Rotation can be paused; reduced-motion preferences
-are respected at startup. Every 3D action also has an ordinary list control.
+| Control | Effect |
+| --- | --- |
+| Drag | Change the viewing angle |
+| Scroll or pinch | Zoom in or out |
+| **Reset** | Restore the camera framing for the current view |
+| **Pause** or **Resume** | Stop or restart orbital motion |
+| **Map key** | Show or hide the symbols and activity ranges |
+| Arrow keys, **Home**, **End** | Move between repositories while the overview canvas has focus |
+| **Enter** or **Space** | Open the highlighted repository |
 
-**Data and limits:** profile/commit requests go directly to GitHub’s public REST
-API, with five-minute in-memory caching and readable rate-limit errors. No token
-is required or stored. Monthly trending is fetched through a fixed local endpoint
-(`/api/trending`), cached for 30 minutes; it does not accept arbitrary upstream URLs.
-GitHub has no official trending REST endpoint, so this adapter parses the public
-monthly trending page and fails visibly if its markup changes. It does not substitute
-a “new repositories sorted by stars” search for actual monthly trending.
+The overview starts with rotation paused if the browser requests reduced motion. Profile evolution and commit playback each have their own controls.
 
-**Production preview:** `npm run build && npm start` serves the built viewer and
-trending endpoint on `http://127.0.0.1:4173`. `PORT` and `HOST` are configurable.
-A static-only deployment needs an equivalent `/api/trending` backend; the included
-Node server and Vite dev/preview server already provide it.
+### Read the map
+
+| Feature | Meaning |
+| --- | --- |
+| Planet color and surface | The primary language sets the palette and terrain family |
+| Planet size | A combination of stars, forks and time since the last push |
+| Atmosphere brightness | More recent pushes produce a brighter rim |
+| Black hole | An archived repository |
+| Moons | A sample of branches and releases |
+| Satellites | Contributors whose profiles you can open |
+| Comets | Recent commits on the default branch |
+
+Orbit paths are decorative. The map key gives the activity thresholds. See [planet styling](../viewer/src/github/planetStyle.ts) for the exact calculation.
+
+### Inspect a commit
+
+Open a repository to load up to **60 recent default-branch commits**. Pick a comet or a commit in the list, or scrub the timeline. Pause playback to load additions, deletions and changed files.
+
+The summary shows the first eight files. **Read message, code & AI explanation** opens the commit message, up to 100 returned files and any available patch excerpts. Follow **Inspect commit** for the GitHub page.
+
+### Optional AI explanations
+
+On the **AI explanation** tab, choose **Explain this commit** to send a request. The Oracle uses the public commit message and selected patch excerpts. Browsing and opening the inspector do not trigger a model call.
+
+Configure the server with `NVIDIA_API_KEY` or `LLM_API_KEY`, plus `LLM_BASE_URL` and `LLM_MODEL`. Vercel also requires `CODEVERSE_ORACLE_ENABLED=true`. See the [Oracle guide](oracle.md) for setup, evidence limits and request budgets.
 
 ## Local history viewer
 
-```bash
-cd viewer
-npm install --legacy-peer-deps
-npm run dev   # then open http://localhost:5173/explorer/
-```
+Use this mode to follow file changes through a repository’s first-parent Git history.
 
-Choose **Open repository bundle** and select the exported JSON file. The viewer reads it locally in your browser, validates its structure, and supports switching repositories without reloading. Bundles are limited to 50 MB and 50,000 paths. Existing notebook exports remain compatible. An optional `public/repo.json` still loads automatically when present. Drag to orbit, scroll to zoom, click a planet to pin its info panel, and use the timeline at the bottom to scrub or replay the repo's history.
+- **Try the demo.** Select **Local history viewer** in the Explorer footer, then **Explore the demo**.
+- **Use your own repository.** [Export a JSON bundle](09-analyzer.md#analyze-a-local-repository). In Explorer, choose **Import bundle** and select the file. Within the local viewer, use **Open repository bundle** to switch files.
+- **Replay changes.** Drag to orbit, scroll to zoom and select a planet to pin its information panel. Scrub or play the timeline at the bottom. **GitHub universe** returns to public browsing.
 
-**Known issue:** Bloom/postprocessing (`@react-three/postprocessing`) is currently disabled in `App.tsx` — combined with the ~5k-instance planet mesh it rendered solid black with no console error in one tested environment (looked like a corrupted/NaN'd render target, possibly software-GPU-specific). Untested on a real discrete GPU; worth revisiting before Phase 2 polish.
+The browser validates and reads imports locally. The limit is 50 MiB and 50,000 paths per [bundle](bundle-schema.md). The app also looks for an optional `viewer/public/repo.json` at startup. Files placed in that directory become public when the site is built, so use the file picker for private data.
 
-## Optional AI: the Oracle
+## Data sources and limits
 
-The **AI explanation** tab in the commit inspector can explain the selected public
-commit using its message and actual patch excerpts, with source citations and
-qualified intent. Model calls happen only after **Explain this commit** is clicked.
-The key stays on the server; normal GitHub exploration needs no AI configuration.
+The browser caches successful GitHub requests for five minutes. It uses the [public GitHub proxy](github-proxy.md) when enabled and otherwise requests public data from GitHub directly. A token is optional and stays on the server.
 
-Local setup reuses `NVIDIA_API_KEY` (or `LLM_API_KEY`), `LLM_BASE_URL`, and `LLM_MODEL`
-from the root `.env`. Vercel additionally requires `CODEVERSE_ORACLE_ENABLED=true`
-in its server environment. No deployment or hosting-secret changes are automatic.
-See [oracle.md](oracle.md) for setup, evidence limits, and request budgets.
+The server fetches GitHub’s monthly trending page through `/api/trending` and caches it for 30 minutes. If that page changes format, the feed can fail. Try opening a profile directly while trending is unavailable. The [development and production servers](06-deployment.md) provide this endpoint.

@@ -4,7 +4,7 @@
 
 ```bash
 cd viewer
-npm ci --legacy-peer-deps
+npm ci
 npm run build
 PORT=8080 HOST=0.0.0.0 npm start
 ```
