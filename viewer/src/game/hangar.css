@@ -1,0 +1,163 @@
+.orbit-lobby {
+  position: absolute; inset: 0; overflow: auto; isolation: isolate;
+  background: #030511 url("/orbit-sky.webp") center / cover;
+}
+.orbit-lobby::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(0deg, #030511 0%, #030511ad 18%, transparent 54%),
+    linear-gradient(90deg, #03051188, transparent 60%);
+}
+.hangar-layout {
+  width: min(100%, 1800px); margin: auto; min-height: 100%; padding: 0 max(5vw, var(--o-gr)) 0 max(5vw, var(--o-gl));
+  display: grid; grid-template-columns: 43% 57%; grid-template-rows: auto 1fr auto auto 1fr auto;
+  grid-template-areas: "nav nav" ". bay" "title bay" "form bay" ". bay" "foot foot";
+}
+.hangar-layout button, .hangar-layout a, .hangar-dialog button {
+  display: inline-flex; justify-content: center; align-items: center; gap: 10px;
+  padding: 0; min-height: 42px; background: none; border: 0; text-decoration: none;
+  font-size: 14px; font-weight: 500; color: #e5e9fc; transition: color .2s, border-color .2s, background .2s;
+}
+.hangar-layout button:hover, .hangar-layout a:hover, .hangar-dialog button:hover { color: var(--o-cyan); }
+.hangar-layout button:disabled { cursor: default; }
+.hangar-nav, .hangar-foot { display: flex; align-items: center; gap: clamp(20px, 2.6vw, 48px); }
+.hangar-nav { grid-area: nav; padding: max(2.6vh, var(--o-gt)) 0 2vh; }
+.hangar-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 22px; letter-spacing: -.045em; margin-right: auto; }
+.hangar-net { display: flex; align-items: center; gap: 9px; font: 11px var(--o-mono); color: #c4cade; padding: 5px 2.6vw 5px 0; border-right: 1px solid var(--o-line); }
+.hangar-net::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--o-amber); }
+.hangar-net.online::before { background: var(--o-good); box-shadow: 0 0 10px var(--o-good); }
+.hangar-intro, .hangar-form { margin-left: 10%; width: min(85%, 412px); animation: orbit-in .55s both; }
+.hangar-intro { grid-area: title; margin-top: 24px; }
+.hangar-intro h1 { margin: 0; }
+.hangar-intro svg { width: 100%; display: block; filter: drop-shadow(0 1px 18px #a9d8ff26); }
+.hangar-intro p { font-size: clamp(17px, 1.5vw, 25px); letter-spacing: -.025em; color: #c0c8dd; margin: 14px 0 clamp(26px, 5vh, 55px); }
+.hangar-form { grid-area: form; margin-bottom: 26px; animation-delay: .08s; }
+.hangar-form fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.hangar-form fieldset > label, .hangar-targets label, .hangar-spec dt, .hangar-foot b {
+  display: block; text-transform: uppercase; font: 500 11px/1.5 var(--o-mono); letter-spacing: .15em; color: #adb8d1; margin-bottom: 8px;
+}
+.hangar-field, button.hangar-field {
+  display: flex; width: 100%; align-items: center; gap: 14px; padding: 0 17px; margin-bottom: clamp(16px, 2.8vh, 28px);
+  background: #101426ba; border: 1px solid #eff4ff40; border-radius: 8px; height: clamp(48px, 6.4vh, 60px);
+  font: 500 16px var(--o-display); color: var(--o-ink);
+}
+.hangar-field:focus-within, .hangar-field:hover { border-color: var(--o-cyan); }
+.hangar-field > svg:first-child { color: var(--o-cyan); }
+.hangar-field input, .hangar-field span { flex: 1; min-width: 0; color: inherit; font: inherit; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hangar-field input, .hangar-field input:focus-visible { outline: none; border: none; background: none; padding: 0; height: 100%; }
+.hangar-field label, .hangar-field > svg:last-child { display: flex; color: #a9b6cf; cursor: pointer; }
+.hangar-field label svg { width: 16px; }
+button.hangar-go {
+  width: 100%; height: clamp(56px, 7.4vh, 72px); margin-top: 6px; border-radius: 8px; background: #82e9ff;
+  color: #071220; font-size: 18px; font-weight: 700; text-transform: uppercase; letter-spacing: .16em; gap: 16px;
+  box-shadow: 0 4px 30px #4acfff30, inset 0 1px #ffffff90;
+}
+button.hangar-go:hover { background: #adf3ff; color: #020914; }
+.hangar-go svg { width: 25px; height: 25px; transition: transform .22s; }
+.hangar-go:hover svg { transform: translateX(5px); }
+.hangar-form .orbit-error { margin-top: 12px; }
+.hangar-bay { grid-area: bay; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-bottom: 3vh; }
+.orbit-preview { width: 110%; position: relative; height: clamp(260px, min(46vh, 34vw), 580px); cursor: grab; touch-action: pan-y; animation: ship-in .8s ease-out both; }
+.orbit-preview:active { cursor: grabbing; }
+@keyframes ship-in { from { opacity: 0; transform: translate(4%, -3%); } }
+.hangar-spec { width: min(90%, 368px); text-align: center; text-shadow: 0 1px 8px #06041b; animation: orbit-in .55s .14s both; }
+.hangar-cycle { display: flex; align-items: center; justify-content: space-between; }
+.hangar-cycle button, .hangar-dialog header button { width: 42px; border: 1px solid #dae3ff4a; border-radius: 50%; background: #06091a55; flex-shrink: 0; }
+.hangar-cycle button:hover { border-color: var(--o-cyan); background: #15263a; }
+.hangar-cycle h2 { font-size: 30px; margin: 0; letter-spacing: .09em; text-transform: uppercase; }
+.hangar-cycle p { margin: 2px 0 0; color: #c4cade; font-size: 14px; }
+.hangar-spec dl { display: flex; gap: 20px; margin: 21px 0 11px; }
+.hangar-spec dl div { flex: 1; }
+.hangar-spec dt { font-size: 10px; margin-bottom: 6px; }
+.hangar-spec dd { margin: 0; height: 4px; background: #c6d6ff35; mask-image: repeating-linear-gradient(90deg, black 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); }
+.hangar-spec meter { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.hangar-spec i { display: block; height: 100%; background: #d9eaff; }
+.hangar-colors { display: flex; justify-content: center; }
+.hangar-colors button { width: 40px; height: 44px; }
+.hangar-colors button::before { content: ""; width: 21px; height: 21px; border-radius: 50%; background: var(--paint); transition: transform .2s; }
+.hangar-colors button:hover::before { transform: scale(1.12); }
+.hangar-colors button[aria-pressed=true]::before { outline: 2px solid var(--paint); outline-offset: 3px; box-shadow: 0 0 17px color-mix(in srgb, var(--paint) 48%, transparent); }
+.hangar-foot { grid-area: foot; border-top: 1px solid var(--o-line); padding: 2.6vh 0 max(3vh, var(--o-gb)); }
+button.hangar-daily { margin-right: auto; gap: 15px; text-align: left; }
+.hangar-daily svg:first-child { color: var(--o-amber); width: 30px; height: 30px; }
+.hangar-foot b { color: #ffc470; font-size: 10px; margin-bottom: 3px; }
+.hangar-dialog, .hangar-sheet {
+  background: #0b1021fa; color: var(--o-ink); border: 1px solid #b7cfff40; border-radius: 14px;
+  box-shadow: 0 20px 80px #0008; padding: 24px; max-height: 85dvh; overflow: auto;
+}
+.hangar-dialog { width: min(510px, 92vw); }
+.hangar-dialog::backdrop, .hangar-sheet::backdrop { background: #01031299; backdrop-filter: blur(8px); }
+.hangar-dialog header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
+.hangar-dialog h2 { margin: 0; overflow-wrap: anywhere; }
+.hangar-targets { display: grid; gap: 8px; }
+.hangar-targets > button { justify-content: flex-start; border-bottom: 1px solid var(--o-line); overflow-wrap: anywhere; }
+.hangar-targets form { margin-top: 12px; }
+.hangar-targets .hangar-field { margin: 0 0 8px; height: 52px; }
+.hangar-targets .hangar-field button { color: var(--o-cyan); }
+.hangar-sheet { width: min(420px, 94vw); }
+.orbit-game .hangar-sheet .orbit-tut {
+  display: grid; position: static; transform: none; width: 100%; padding: 0; background: none;
+  max-height: none; border: none; box-shadow: none; backdrop-filter: none;
+}
+.hangar-ios { margin: 15px 0 0; }
+@media (max-width: 900px) {
+  .hangar-intro, .hangar-form { margin-left: 0; width: 95%; }
+  .hangar-cycle p { font-size: 12px; }
+  .hangar-cycle h2 { font-size: 24px; }
+  .hangar-nav button span { display: none; }
+  .hangar-nav button { width: 42px; }
+  .hangar-nav { gap: 5px; }
+  .hangar-foot { gap: 16px; }
+}
+@media (max-width: 700px) {
+  .orbit-lobby { background-position: 67% top; background-size: auto 65%; background-repeat: no-repeat; }
+  .orbit-lobby::before { background: linear-gradient(transparent 30%, #030511 64%); }
+  .hangar-layout {
+    grid-template-columns: 100%; grid-template-rows: auto auto 1fr auto auto;
+    grid-template-areas: "nav" "title" "bay" "form" "foot"; padding-inline: max(5vw, var(--o-gl), var(--o-gr));
+  }
+  .hangar-nav { padding-block: var(--o-gt) 10px; }
+  .hangar-brand { font-size: 17px; gap: 6px; }
+  .hangar-brand svg { width: 28px; }
+  .hangar-net { font-size: 9px; gap: 5px; }
+  .hangar-intro, .hangar-form { width: min(100%, 420px); justify-self: center; }
+  .hangar-intro { margin-top: 5px; text-align: center; }
+  .hangar-intro svg { width: min(64vw, 280px); margin: auto; }
+  .hangar-intro p { margin: 7px 0 0; font-size: 14px; }
+  .hangar-bay { padding-bottom: 10px; }
+  .orbit-preview { width: 109%; height: clamp(158px, 25svh, 290px); }
+  .hangar-spec { width: min(100%, 340px); }
+  .hangar-spec dl { margin: 12px 0 4px; }
+  .hangar-field, button.hangar-field { height: 45px; margin-bottom: 12px; }
+  .hangar-form fieldset > label { margin-bottom: 5px; font-size: 10px; }
+  .hangar-form { margin-bottom: 18px; }
+  button.hangar-go { height: 52px; font-size: 16px; margin-top: 3px; }
+  .hangar-foot { flex-wrap: wrap; justify-content: center; gap: 4px 30px; padding: 14px 0 var(--o-gb); }
+  button.hangar-daily { width: 100%; margin: 0; font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hangar-layout * { animation: none; transition: none; }
+  .hangar-go:hover svg, .hangar-colors button:hover::before { transform: none; }
+}
+
+.hangar-nav .hangar-rank { color: var(--o-cyan); white-space: nowrap; }
+.hangar-go:disabled, .hangar-go:disabled:hover { background: #343956; color: #c5ccdf; box-shadow: none; font-size: 14px; }
+.hangar-colors button { flex-shrink: 1; }
+@media (max-width: 900px) {
+  .hangar-nav .hangar-rank { width: auto; gap: 4px; padding-inline: 5px; }
+  .hangar-nav .hangar-rank svg { display: none; }
+  .hangar-foot { flex-wrap: wrap; }
+  .hangar-foot button, .hangar-foot a { font-size: 12px; gap: 6px; }
+}
+@media (max-width: 700px) {
+  .hangar-foot { column-gap: 16px; }
+  .hangar-nav { gap: 0; }
+  .hangar-nav .hangar-rank { font-size: 12px; }
+  .hangar-net { padding-right: 8px; margin-right: 5px; }
+  .hangar-brand { font-size: 16px; }
+}
+@media (max-width: 380px) {
+  .hangar-nav button { width: 34px; }
+  .hangar-net { max-width: 65px; }
+  .hangar-net::before { flex-shrink: 0; }
+  .hangar-foot { column-gap: 10px; }
+}

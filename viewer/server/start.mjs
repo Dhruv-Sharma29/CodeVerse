@@ -9,7 +9,7 @@ import { githubMiddleware } from './github.mjs';
 import { profileHtmlMiddleware } from './profileHtml.mjs';
 import { attachMultiplayer, boardMiddleware } from './multiplayer.mjs';
 const root = fileURLToPath(new URL('../dist', import.meta.url));
-const types = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8', '.json':'application/json', '.svg':'image/svg+xml', '.png':'image/png', '.woff2':'font/woff2' };
+const types = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8', '.json':'application/json', '.svg':'image/svg+xml', '.png':'image/png', '.webp':'image/webp', '.woff2':'font/woff2' };
 const server = createServer((req,res) => void board(req,res,() => ogMiddleware(req,res,() => oracleMiddleware(req,res,() => trendingMiddleware(req,res,() => githubMiddleware(req,res,() => profileHtmlMiddleware(req,res,async () => {
   if (!['GET','HEAD'].includes(req.method)) {res.writeHead(405);res.end();return;}
   try {

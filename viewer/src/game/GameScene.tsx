@@ -6,14 +6,13 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { Sun, World } from "../scene/World";
 import { seedFor } from "../github/planetStyle";
 import { PORTAL_R, SHIELD_HP, SUN_R, bugTarget, novaRadius, type HullId, type Input, type Planet, type Sim } from "./sim";
+import { airframe } from "./airframe";
 import { HOLD, STORM } from "./events";
 import { QUALITY, type Palette } from "./settings";
 
 /** Mutable bridge between the React shell and the render loop (never triggers React renders). */
 export interface Control {
   sim: Sim; input: Input; zoom: number; warp: number; color: string; reduceMotion: boolean;
-  /** Lobby backdrop: ship hidden, camera circles the sun. */
-  attract?: boolean;
   /** Hyperjumping out of this universe: the sim is frozen while the ship rides the tunnel. */
   jumping?: boolean;
   /** Docked at this planet: the ship is parked on its surface, shielded, weapons off. */
@@ -85,17 +84,9 @@ function Driver({ ctl }: { ctl: Control }) {
 function CameraRig({ ctl }: { ctl: Control }) {
   const { camera, size, raycaster } = useThree();
   const look = useRef(new THREE.Vector3(ctl.sim.ship.x, 0, ctl.sim.ship.z)), dock = useRef(0);
-  useFrame(({ clock }, dt) => {
+  useFrame((_, dt) => {
     const { sim, pointer, input } = ctl, s = sim.ship;
     const portrait = Math.max(1, size.height / size.width * .85);
-    if (ctl.attract) {
-      // Lobby: slow circle around the sun, looking slightly past it so the title sits over the sky.
-      const t = ctl.reduceMotion ? 0.6 : clock.elapsedTime * .035, r = 250 * portrait;
-      look.current.lerp(hit.set(0, 0, 0), Math.min(1, dt * 2));
-      camera.position.set(Math.sin(t) * r, 90 * portrait, Math.cos(t) * r);
-      camera.lookAt(look.current.x, -18, look.current.z);
-      return;
-    }
     const lead = s.dead > 0 ? 0 : 6, killer = s.dead > 0 && sim.killedBy != null ? sim.remotes.get(sim.killedBy) : undefined;
     // Follow-cam: while waiting to respawn, watch the pilot who shot you down.
     const dk = ctl.docked, wide = size.width > 760;
@@ -337,49 +328,20 @@ function Comet({ sim }: { sim: Sim }) {
   </group>;
 }
 
-const metal = { metalness: .3, roughness: .35 } as const; // no env map here, so high metalness renders near-black
-const glass = (c: string) => <meshStandardMaterial color={c} emissive={c} emissiveIntensity={.9} metalness={.2} roughness={.05} />;
-const paint = (c: string) => <meshStandardMaterial color={c} emissive={c} emissiveIntensity={.3} metalness={.5} roughness={.35} />;
-const Flame = ({ x, z = 0, s = 1 }: { x: number; z?: number; s?: number }) => <group position={[x, 0, z]}>
-  <mesh rotation={[0, 0, Math.PI / 2]}><coneGeometry args={[.5 * s, 2.2 * s, 10]} /><meshBasicMaterial color="#ffb547" {...additive} opacity={.9} /></mesh>
-  <mesh rotation={[0, 0, Math.PI / 2]} position={[.3, 0, 0]}><coneGeometry args={[.25 * s, 1.2 * s, 8]} /><meshBasicMaterial color="#ffffff" {...additive} opacity={.9} /></mesh>
-</group>;
-
-/** Three hulls, nose along +x. Colour paints the wings/armour; the engine glow takes it too. */
+/** Shared between the hangar, local pilot and remote ships. Nose along +X. */
 function ShipModel({ color, hull, flame }: { color: string; hull: HullId; flame?: React.RefObject<THREE.Group | null> }) {
-  if (hull === "wasp") return <group scale={.95}>
-    <mesh rotation={[0, 0, -Math.PI / 2]} position={[.4, 0, 0]}><coneGeometry args={[.5, 5.2, 8]} /><meshStandardMaterial color="#eef1ff" {...metal} /></mesh>
-    <mesh position={[.9, .3, 0]} scale={[1.4, .4, .4]}><sphereGeometry args={[.6, 14, 10]} />{glass("#7dffb4")}</mesh>
-    {[-1, 1].map(side => <group key={side}>
-      {/* forward-swept blades */}
-      <mesh position={[-.3, 0, side * 1.05]} rotation={[0, side * -.55, 0]}><boxGeometry args={[2.8, .1, .8]} />{paint(color)}</mesh>
-      <mesh position={[.75, 0, side * 1.75]}><sphereGeometry args={[.16, 8, 6]} /><meshBasicMaterial color={color} toneMapped={false} /></mesh>
-      <mesh position={[-1.6, .35, side * .5]} rotation={[side * .5, 0, 0]}><boxGeometry args={[.9, .7, .08]} /><meshStandardMaterial color="#c8cde6" {...metal} /></mesh>
-    </group>)}
-    <mesh position={[-2.1, 0, 0]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[.45, .55, .7, 12]} /><meshStandardMaterial color="#5b6178" {...metal} /></mesh>
-    <group ref={flame}><Flame x={-3.2} s={1.1} /></group>
-    <sprite position={[-2.7, 0, 0]} scale={[3, 3, 1]}><spriteMaterial map={glow()} color={color} opacity={.8} {...additive} /></sprite>
-  </group>;
-  if (hull === "titan") return <group scale={1.1}>
-    <mesh><boxGeometry args={[3.6, .9, 2]} /><meshStandardMaterial color="#d7dbea" {...metal} /></mesh>
-    <mesh position={[.6, .55, 0]} scale={[1.2, .5, .7]}><sphereGeometry args={[.7, 14, 10]} />{glass("#ffcf6e")}</mesh>
-    {/* armour plates and three cannons */}
-    {[-1, 1].map(side => <mesh key={side} position={[-.2, 0, side * 1.6]}><boxGeometry args={[3, .5, 1.3]} />{paint(color)}</mesh>)}
-    {[-.75, 0, .75].map(z => <mesh key={z} position={[2.3, 0, z]} rotation={[0, 0, -Math.PI / 2]}><cylinderGeometry args={[.16, .2, 1.6, 8]} /><meshStandardMaterial color="#3d4152" {...metal} /></mesh>)}
-    {[-1, 1].map(side => <mesh key={side} position={[-2.2, 0, side * .6]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[.42, .5, .9, 12]} /><meshStandardMaterial color="#5b6178" {...metal} /></mesh>)}
-    <group ref={flame}><Flame x={-3.1} z={-.6} /><Flame x={-3.1} z={.6} /></group>
-    <sprite position={[-2.6, 0, 0]} scale={[4, 4, 1]}><spriteMaterial map={glow()} color={color} opacity={.75} {...additive} /></sprite>
-  </group>;
+  const { shell, stripes, engine } = airframe(hull);
   return <group>
-    <mesh rotation={[0, 0, -Math.PI / 2]}><coneGeometry args={[.8, 4, 10]} /><meshStandardMaterial color="#e9ecff" {...metal} /></mesh>
-    <mesh position={[.4, .45, 0]} scale={[1.1, .55, .6]}><sphereGeometry args={[.6, 16, 12]} />{glass("#74e2ff")}</mesh>
-    {[-1, 1].map(side => <group key={side}>
-      <mesh position={[-.7, 0, side * 1.25]} rotation={[0, side * .5, 0]}><boxGeometry args={[2.1, .14, 1.8]} />{paint(color)}</mesh>
-      <mesh position={[-1.6, 0, side * 2]}><boxGeometry args={[.9, .5, .16]} /><meshStandardMaterial color="#c8cde6" {...metal} /></mesh>
-      <mesh position={[.1, 0, side * .8]} rotation={[0, 0, -Math.PI / 2]}><cylinderGeometry args={[.1, .12, 1.4, 6]} /><meshStandardMaterial color="#3d4152" {...metal} /></mesh>
-    </group>)}
-    <group ref={flame}><Flame x={-2.7} /></group>
-    <sprite position={[-2.2, 0, 0]} scale={[3, 3, 1]}><spriteMaterial map={glow()} color={color} opacity={.8} {...additive} /></sprite>
+    <mesh geometry={shell}><meshStandardMaterial vertexColors metalness={.32} roughness={.32} /></mesh>
+    <mesh geometry={stripes}><meshStandardMaterial color={color} emissive={color} emissiveIntensity={.56} roughness={.3} /></mesh>
+    <group ref={flame}>
+      {[-engine, engine].map(z => <group key={z} position={[-2.18, 0, z]}>
+        <mesh rotation={[0, 0, Math.PI / 2]} position={[-.64, 0, 0]}>
+          <coneGeometry args={[.19, 1.45, 10]} /><meshBasicMaterial color={color} {...additive} opacity={.9} />
+        </mesh>
+        <sprite position={[-.2,0,0]} scale={[2.5,2.5,1]}><spriteMaterial map={glow()} color={color} {...additive} /></sprite>
+      </group>)}
+    </group>
   </group>;
 }
 
@@ -387,10 +349,10 @@ function LocalShip({ ctl, color, hull }: { ctl: Control; color: string; hull: Hu
   const g = useRef<THREE.Group>(null), body = useRef<THREE.Group>(null), flame = useRef<THREE.Group>(null), shield = useRef<THREE.Mesh>(null);
   useFrame(() => {
     const s = ctl.sim.ship; if (!g.current || !body.current) return;
-    g.current.visible = !ctl.attract && s.dead <= 0;
+    g.current.visible = s.dead <= 0;
     g.current.position.set(s.x, 1.2, s.z); g.current.rotation.y = -s.a;
     const lateral = (-Math.sin(s.a) * s.vx + Math.cos(s.a) * s.vz) / 46;
-    body.current.rotation.x += (-lateral * .7 - body.current.rotation.x) * .15;
+    body.current.rotation.x += (-Math.max(-1, Math.min(1, lateral)) * .7 - body.current.rotation.x) * .15;
     if (flame.current) { flame.current.visible = s.thrust > .05; flame.current.scale.set(1, .5 + s.thrust * (.8 + Math.random() * .5), 1); }
     if (shield.current) { // steady soft bubble while docked; blinking after a respawn or star pickup
       shield.current.visible = !!ctl.docked || (s.inv > .2 && Math.floor(ctl.sim.t * 10) % 2 === 0);
@@ -784,19 +746,35 @@ export const GameScene = memo(function GameScene({ ctl, peers, color, hull, pale
   </>;
 });
 
-/** Lobby hangar: the chosen hull turning slowly in its own small canvas. */
-function Turntable({ children }: { children: React.ReactNode }) {
+function Turntable({ children, angle, reduced }: { children: React.ReactNode; angle: React.RefObject<number>; reduced: boolean }) {
   const g = useRef<THREE.Group>(null);
-  useFrame((_, dt) => { if (g.current) g.current.rotation.y += dt * .6; });
-  return <group ref={g} rotation={[0, .6, 0]}>{children}</group>;
+  useFrame(({ clock, size }) => {
+    const ship = g.current; if (!ship) return;
+    const t = reduced ? 0 : clock.elapsedTime;
+    ship.rotation.y = angle.current + .15 * Math.sin(t * .53);
+    ship.position.y = -.18 + .08 * Math.sin(t * 1.2);
+    ship.scale.setScalar(Math.min(.97, size.width / size.height * .61));
+  });
+  return <group ref={g} rotation={[0, -2.52, .025]}>{children}</group>;
 }
+
 export function ShipPreview({ color, hull }: { color: string; hull: HullId }) {
-  return <div className="orbit-preview" aria-hidden="true">
-    <Canvas camera={{ position: [0, 4.5, 8.5], fov: 38 }} dpr={[1, 2]} gl={{ antialias: true, alpha: true }}>
-      <ambientLight intensity={.6} color="#8fa0d8" />
-      <directionalLight position={[4, 8, 6]} intensity={2.2} />
-      <pointLight position={[-6, 2, -4]} intensity={30} color={color} />
-      <Turntable><ShipModel color={color} hull={hull} /></Turntable>
+  const angle = useRef(-2.52), lastX = useRef(0);
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return <div className="orbit-preview" aria-hidden="true" title="Drag to rotate"
+    onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); lastX.current = e.clientX; }}
+    onPointerMove={e => {
+      if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+      angle.current += (e.clientX - lastX.current) * .012;
+      lastX.current = e.clientX;
+    }}>
+    {/* Dragging is handled on the wrapper. Skip raycasting and DOM event registration. */}
+    <Canvas events={() => ({ enabled: false, priority: 1 })} camera={{ position: [0, 5.7, 8.8], fov: 25 }} dpr={[1, 2]} gl={{ antialias: true, alpha: true }}>
+      <hemisphereLight intensity={1.1} color="#c1d4ff" groundColor="#5653a5" />
+      <directionalLight position={[-4, 5, 3]} intensity={2.45} />
+      <directionalLight position={[4, 3, -6]} intensity={4} color="#ac82ff" />
+      <pointLight position={[-2, 1, 4]} intensity={12} color={color} />
+      <Turntable angle={angle} reduced={reduced}><ShipModel color={color} hull={hull} /></Turntable>
     </Canvas>
   </div>;
 }

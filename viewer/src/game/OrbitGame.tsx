@@ -5,7 +5,7 @@ import { readmeExcerpt } from "./readme";
 import { readPad, type PadState } from "./gamepad";
 import { startMusic } from "./music";
 import { BOUNTY, DAILY_REWARD, STORM, bountyHolder, dailyChallenge } from "./events";
-import { GameScene, ShipPreview, type Control, type Peer } from "./GameScene";
+import { GameScene, type Control, type Peer } from "./GameScene";
 import { BOT_KILL, clearBots, spawnBots, stepBots } from "./bots";
 import { boardUrl, connectNet, type Leader, type NetMessage, type NetStatus } from "./net";
 import { EMOTES, HULLS, PERKS, PING, PVP, SPAWN, addPing, applyHits, choosePerk, queueSnap, topCause, type Cause, hosting, isGuest, setHost, takeSnap, type AlienSnap, maxHp, type PerkId, createSim, isHull, type HullId, emptyInput, explode, leavePortal, remoteGrab, step, type Planet, type Sim, type SimEvent, type Universe } from "./sim";
@@ -15,10 +15,11 @@ import { screenTilt, tiltToMove, type Tilt } from "./tilt";
 import { KeySheet, LESSONS, SettingsPanel, Tutorial, type LessonId } from "./Tutorial";
 import { PALETTES, QUALITY, actionFor, keyLabel, loadKeys, resolveQuality, type KeyMap, type Palette, type PaletteId, type QualitySetting } from "./settings";
 import "./game.css";
+import { Hangar, HangarDialog } from "./Hangar";
+import { PAINTS } from "./airframe";
 
 /** The creator's GitHub profile, shown by the comet. */
 const CREATOR = { name: "Dhruv Sharma", login: "Dhruv-Sharma29", url: "https://github.com/Dhruv-Sharma29" };
-const COLORS = ["#74e2ff", "#ffb547", "#7dffb4", "#ff6fae", "#b18cff", "#ff8a5c"];
 const store = {
   get<T>(k: string, d: T): T { try { const v = localStorage.getItem("orbit:" + k); return v == null ? d : JSON.parse(v) as T; } catch { return d; } },
   set(k: string, v: unknown) { try { localStorage.setItem("orbit:" + k, JSON.stringify(v)); } catch { /* storage unavailable */ } },
@@ -84,7 +85,7 @@ interface BoardRow { id: number; name: string; color: string; hull: HullId; scor
 export default function OrbitGame({ onExit }: { onExit: () => void }) {
   const [phase, setPhase] = useState<"lobby" | "play">("lobby");
   const [name, setName] = useState(() => store.get("name", `Pilot-${Math.floor(Math.random() * 9000 + 1000)}`));
-  const [color, setColor] = useState(() => store.get("color", COLORS[0]));
+  const [color, setColor] = useState(() => store.get<string>("color", PAINTS.Ice));
   const [hull, setHull] = useState<HullId>(() => { const h = store.get("hull", "dart"); return isHull(h) ? h : "dart"; });
   const [universe, setUniverse] = useState<Universe | null>(null);
   const [busy, setBusy] = useState(false);
@@ -219,7 +220,6 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
       sim, input: emptyInput(), zoom: ctl.current?.zoom ?? 1, warp: 0, color, reduceMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
       pointer: { x: 0, y: 0, mouse: false },
       onStep: dt => {
-        if (c.attract) { c.sim.waveTimer = 5; c.input.fire = c.input.grab = false; } // lobby: no aliens, no shooting
         if (c.jumping) { c.input.nova = false; return; } // frozen while riding the hyperjump tunnel
         if (c.docked || c.resting) { c.input.fire = c.input.grab = c.input.boost = c.input.nova = false; c.input.move = { x: 0, z: 0 }; } // docked or reading the run card: no bullets, no nova
         if (c.resting) c.sim.ship.inv = Math.max(c.sim.ship.inv, .4);
@@ -304,7 +304,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
     }, st => { setStatus(st); const sim = ctl.current?.sim; if (st === "offline" && sim) setHost(sim, null); }); // alone again: run your own aliens
     net.current = n;
     const tick = setInterval(() => {
-      const c = ctl.current; if (!c || c.attract) return;
+      const c = ctl.current; if (!c) return;
       const s = c.sim.ship;
       n.send({ t: "state", x: s.x, z: s.z, a: s.a, vx: s.vx, vz: s.vz, hp: s.dead > 0 ? 0 : s.hp, s: c.sim.score, k: c.sim.pvpKills, w: c.sim.wave });
       for (const p of c.sim.planets) if (p.mode === "held" || p.mode === "flung") n.send({ t: "grab", planet: p.i, x: p.x, z: p.z, vx: p.vx, vz: p.vz, held: p.mode === "held" });
@@ -326,20 +326,18 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
     ask(); const id = setInterval(ask, 4000);
     return () => clearInterval(id);
   }, [phase, status]);
-  // Lobby backdrop: the universe from the invite link (?u=login), else trending; kept for launch.
+  // Preload data, but start the simulation and its WebGL renderer only on launch.
+  const [target, setTarget] = useState(() => inviteTarget(location.search));
+  const preload = useRef<{ target: string; data: Promise<Universe> } | null>(null);
   useEffect(() => {
-    const abort = new AbortController(), target = inviteTarget(location.search);
-    const show = (u: Universe) => { const c = makeControl(u); c.attract = true; adoptControl(c); setUniverse(u); };
-    loadUniverse(target, abort.signal).then(show).catch(e => {
-      if (abort.signal.aborted) return;
-      if (target === "trending") { setLobbyError(errorMessage(e)); return; }
-      // A bad or rate-limited invite still gets you flying: fall back to the hub and say why.
-      setLobbyError(`Couldn't open ${target}'s universe (${errorMessage(e)}). Showing the trending hub instead.`);
-      history.replaceState(null, "", "/");
-      loadUniverse("trending", abort.signal).then(show).catch(err => { if (!abort.signal.aborted) setLobbyError(errorMessage(err)); });
-    });
+    if (phase !== "lobby") return;
+    const abort = new AbortController();
+    const data = loadUniverse(target, abort.signal);
+    preload.current = { target, data };
+    // A failed prefetch can be retried when the pilot presses Launch.
+    data.catch(() => { if (preload.current?.data === data) preload.current = null; });
     return () => abort.abort();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [target, phase]);
 
   useEffect(() => { if (universe && phase === "play") net.current?.send({ t: "join", room: universe.room, name, color, hull }); }, [universe, phase, name, color, hull, status]);
 
@@ -446,7 +444,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
     const loop = () => {
       raf = requestAnimationFrame(loop);
       const pad = [...navigator.getGamepads()].find(p => p && p.mapping === "standard") ?? [...navigator.getGamepads()].find(Boolean);
-      const c = ctl.current; if (!pad || !c || c.attract) return;
+      const c = ctl.current; if (!pad || !c) return;
       const st = readPad(pad);
       if (st.active) inUse = true;
       if (!inUse) return;
@@ -468,7 +466,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
   /* ---- docking: read a repository and jump along its contributors ---- */
   const dockAbort = useRef<AbortController | null>(null);
   function dockAt(planet: Planet) {
-    const c = ctl.current; if (!c || c.attract) return;
+    const c = ctl.current; if (!c) return;
     dockAbort.current?.abort(); const abort = dockAbort.current = new AbortController();
     const s = c.sim.ship;
     setSheet(false); setSettings(false); // one panel on the right at a time
@@ -498,7 +496,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
   const botsSeen = useRef(false), leader = useRef<number | null>(null);
   const learning = lessons.length < LESSONS.length; // first flight: no rivals until it is done or skipped
   useEffect(() => {
-    const c = ctl.current; if (phase !== "play" || !c || c.attract) return;
+    const c = ctl.current; if (phase !== "play" || !c) return;
     const asPeers = () => c.sim.bots.map(b => ({ id: b.id, name: b.name, color: b.color, hull: b.hull, bot: true }));
     if (peers.length || learning) {
       if (c.sim.bots.length) { clearBots(c.sim); if (peers.length) toast("Bots left: a real pilot is here"); }
@@ -524,7 +522,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
   /* ---- pings ---- */
   const lastPing = useRef(-9);
   function ping() {
-    const c = ctl.current; if (!c || c.attract || c.sim.t - lastPing.current < PING.cooldown) return;
+    const c = ctl.current; if (!c || c.sim.t - lastPing.current < PING.cooldown) return;
     lastPing.current = c.sim.t;
     const s = c.sim.ship, at = c.input.aim ?? { x: s.x + Math.cos(s.a) * 24, z: s.z + Math.sin(s.a) * 24 };
     addPing(c.sim, at.x, at.z, { owner: myId.current, name, color }); sfx.ping();
@@ -565,19 +563,25 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
   function keepFlying() { const c = ctl.current; if (c) c.resting = false; setRun(null); }
 
   /* ---- universes ---- */
-  async function launch() {
-    runStart.current = performance.now();
+  async function launch(destination: string) {
+    if (busy) return;
     ensureAudio();
     const callsign = name.replace(/[^\w .-]/g, "").trim().slice(0, 18) || "Pilot";
     setName(callsign); store.set("name", callsign); store.set("color", color); store.set("hull", hull);
-    const c = ctl.current;
-    if (touch && canFullscreen && !fullscreen) void toggleFullscreen(true); // phones: full screen on launch
-    if (c) { c.attract = false; Object.assign(c.sim.ship, { inv: 2.5, hull, hp: HULLS[hull].hp }); setPhase("play"); return; }
+    if (touch && canFullscreen && !fullscreen) void toggleFullscreen(true);
     setBusy(true); setLobbyError("");
     try {
-      const u = await loadUniverse("trending");
-      adoptControl(makeControl(u)); setUniverse(u); setPhase("play");
-    } catch (e) { setLobbyError(errorMessage(e)); }
+      const u = await (preload.current?.target === destination ? preload.current.data : loadUniverse(destination));
+      const c = makeControl(u);
+      c.sim.ship.inv = 2.5;
+      runStart.current = performance.now();
+      history.replaceState(null, "", invitePath(u.room));
+      adoptControl(c); setUniverse(u); setPhase("play");
+    } catch (e) {
+      const fallback = destination === target && target !== "trending";
+      if (fallback) { setTarget("trending"); history.replaceState(null, "", invitePath("trending")); }
+      setLobbyError(errorMessage(e) + (fallback ? " Switched to the trending hub." : ""));
+    }
     finally { setBusy(false); }
   }
   async function jump(target: string) {
@@ -629,67 +633,17 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
       .then(d => { if (d) setLeaders({ all: d.all ?? [], daily: d.daily ?? [] }); }).catch(() => {});
     return () => abort.abort();
   }, [phase, status, today.room]);
-  const leaderList = (rows: Leader[], empty: string) => rows.length
-    ? <ol>{rows.slice(0, 5).map(r => <li key={r.name} className={r.name === name ? "me" : ""}><span>{r.name}</span><b>{r.score.toLocaleString()}</b></li>)}</ol>
-    : <p>{empty}</p>;
-
-  const pilots = rooms.reduce((n, r) => n + r.count, 0);
-  const lobby = <main className="orbit-lobby" style={paletteVars}>
-    <div className="orbit-lobby-inner">
-      <p className="orbit-tagline">A multiplayer flight through GitHub</p>
-      <h1 className="orbit-title" aria-label="Orbit">{"ORBIT".split("").map((ch, i) => <span key={i} aria-hidden="true" style={{ "--i": i } as React.CSSProperties}>{ch}</span>)}</h1>
-      {universe && universe.room !== "trending" && <p className="orbit-invited">You're heading into <b>{universe.title}</b>'s universe{universe.subtitle ? ` · ${universe.subtitle}` : ""}</p>}
-      <form className="orbit-launch" onSubmit={e => { e.preventDefault(); void launch(); }}>
-        <label className="orbit-hello">
-          <span>Hello,</span>
-          <input value={name} maxLength={18} size={Math.max(5, name.length)} onChange={e => setName(e.target.value)} autoComplete="off" spellCheck={false} aria-label="Callsign" />
-          <span className="orbit-pencil" aria-hidden="true">✎</span>
-        </label>
-        <div className="orbit-hangar">
-          <ShipPreview color={color} hull={hull} />
-          <div className="orbit-hulls" role="radiogroup" aria-label="Ship">
-            {(Object.keys(HULLS) as HullId[]).map(id => { const h = HULLS[id]; return <button type="button" key={id} role="radio" aria-checked={id === hull} className="orbit-hull" onClick={() => setHull(id)}>
-              <strong>{h.name}</strong><span>{h.blurb}</span>
-              <dl>
-                <div><dt>Speed</dt><dd><i style={{ width: `${h.max / 58 * 100}%` }} /></dd></div>
-                <div><dt>Armour</dt><dd><i style={{ width: `${h.hp / 160 * 100}%` }} /></dd></div>
-                <div><dt>Firepower</dt><dd><i style={{ width: `${Math.min(1, h.guns === 3 ? 3 * h.dmg / h.fire / 20 : h.dmg / h.fire / 12) * 100}%` }} /></dd></div>
-              </dl>
-            </button>; })}
-          </div>
-        </div>
-        <div className="orbit-daily">
-          <span>Today's challenge</span>
-          <b>{today.goal.text} in {today.login}'s universe</b>
-          {store.get(`daily:${today.day}`, false) ? <i>Done today ✓</i>
-            : <button type="button" className="orbit-ghost" disabled={busy} onClick={() => { void launch().then(() => { if (universe?.room !== today.room) void jump(today.login); }); }}>Fly it →</button>}
-        </div>
-        <div className="orbit-glass orbit-launch-bar">
-          <div className="orbit-swatches" role="radiogroup" aria-label="Ship colour">
-            {COLORS.map(c => <button type="button" key={c} role="radio" aria-checked={c === color} aria-label={`Colour ${c}`} className="orbit-swatch" style={{ "--sw": c } as React.CSSProperties} onClick={() => setColor(c)} />)}
-          </div>
-          <button className="orbit-go" type="submit" disabled={busy}>{busy ? "Loading…" : universe && universe.room !== "trending" ? `Launch into ${universe.title}` : "Launch"}</button>
-        </div>
-        {lobbyError && <p className="orbit-error" role="alert">{lobbyError}</p>}
-      </form>
-      <section className="orbit-live" aria-live="polite">
-        {status === "online" ? pilots > 0 ? <>
-          <span className="orbit-live-dot">{pilots} pilot{pilots === 1 ? "" : "s"} flying now</span>
-          <span className="orbit-live-rooms">{rooms.slice(0, 4).map(r => <span key={r.room}>{roomLabel(r.room)} <b>{r.count}</b></span>)}</span>
-        </> : <span className="orbit-live-dot idle">Nobody is flying yet. Launch, then send a friend this page.</span>
-          : status === "waking" ? <span className="orbit-live-dot waking">Waking the multiplayer server. It sleeps when nobody is playing and takes up to a minute. You can launch now; other pilots appear once it is up.</span>
-          : status === "connecting" ? <span>Looking for other pilots…</span> : <span>Multiplayer server offline. You will fly solo.</span>}
-      </section>
-      {leaders && <section className="orbit-leaders" aria-label="Leaderboards">
-        <div><h2>All-time best</h2>{leaderList(leaders.all, "No scores yet. Fly a run to set the first.")}</div>
-        <div><h2>Today in {today.login}'s universe</h2>{leaderList(leaders.daily, "Nobody has flown today's challenge yet.")}</div>
-      </section>}
-      {iosBrowser && <p className="orbit-foot">For full screen on iPhone: Share → <b>Add to Home Screen</b>, then open Orbit from there.</p>}
-      <p className="orbit-foot">{lessons.length < LESSONS.length ? "New here? A short first flight shows you the controls." : "Press H in flight for the controls."}</p>
-      <p className="orbit-foot"><button type="button" className="orbit-link" onClick={() => setSettings(true)}>Settings: graphics, colours, keys</button></p>
-      <p className="orbit-foot"><a href="/explorer/">Prefer to browse quietly? Open the explorer →</a></p>
-    </div>
-  </main>;
+  const panels = <>
+    {settings && <SettingsPanel touch={touch} quality={qualitySetting} resolved={quality} onQuality={setQualitySetting} palette={paletteId} onPalette={setPaletteId} keys={keys} onKeys={setKeys} onControls={() => { setSettings(false); setSheet(true); }} onClose={() => setSettings(false)} />}
+    {sheet && <KeySheet touch={touch} keys={keys} music={music} onMusic={() => setMusic(v => !v)} onClose={() => setSheet(false)} onReplay={() => { saveLessons([]); setSheet(false); }} />}
+    {sheet && phase === "lobby" && iosBrowser && <p className="hangar-ios">For full screen, use Share → Add to Home Screen, then open Orbit there.</p>}
+  </>;
+  const lobby = phase === "lobby" && <Hangar name={name} hull={hull} color={color} target={target}
+    setName={setName} setHull={setHull} setColor={setColor}
+    select={next => { setTarget(next); setLobbyError(""); history.replaceState(null, "", invitePath(next === "trending" ? next : "u:" + next)); }}
+    launch={launch} busy={busy} error={lobbyError} status={status} rooms={rooms}
+    today={today} complete={store.get(`daily:${today.day}`, false)} leaders={leaders}
+    settings={() => setSettings(true)} controls={() => setSheet(true)} />;
 
   const c = control;
   const near = hud?.near;
@@ -710,7 +664,9 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
         <GameScene ctl={c} peers={bots.length ? [...peers, ...bots] : peers} color={color} hull={hull} palette={palette} quality={quality} />
       </Canvas>
     </div>}
-    {settings && <SettingsPanel touch={touch} quality={qualitySetting} resolved={quality} onQuality={setQualitySetting} palette={paletteId} onPalette={setPaletteId} keys={keys} onKeys={setKeys} onControls={() => { setSettings(false); setSheet(true); }} onClose={() => setSettings(false)} />}
+    {phase === "lobby" && (settings || sheet)
+      ? <HangarDialog title={settings ? "Settings" : "Controls"} sheet close={() => { setSheet(false); setSettings(false); }}>{panels}</HangarDialog>
+      : panels}
     {phase === "lobby" ? lobby : <>
 
     <header className="orbit-top">
@@ -725,7 +681,6 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
       <div className="orbit-actions">
         {canFullscreen && <button className="orbit-ghost" onClick={() => void toggleFullscreen()} aria-pressed={fullscreen} title="Full screen (F)">{fullscreen ? "⤡ Exit full screen" : "⛶ Full screen"}</button>}
         <button className="orbit-ghost" onClick={() => { const m = !muted; setMuted(m); store.set("muted", m); }} aria-pressed={!muted}>{muted ? "Sound off" : "Sound on"}</button>
-        {/* Keyboards open the pilots board with Tab; touch has no Tab key. */}
         {touch && <button className="orbit-ghost" onClick={() => setBoard(v => !v)} aria-pressed={board}>Pilots</button>}
         <button className="orbit-ghost" onClick={() => setSettings(v => !v)} aria-pressed={settings}>Settings</button>
         <button className="orbit-ghost" onClick={openRunCard}>Leave</button>
@@ -751,7 +706,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
         <span>{hud.charge >= 100 ? `NOVA READY${touch ? "" : ` · ${keyLabel(keys.nova)}`}` : "NOVA"}</span><b>{Math.round(hud.charge)}%</b>
         <div><i style={{ width: `${hud.charge}%` }} /></div>
       </div>
-      <div className="orbit-meta">Wave {hud.wave} · {hud.aliens} alien{hud.aliens === 1 ? "" : "s"} · {hud.kills} down</div>
+      <div className="orbit-meta">{hud.aliens} alien{hud.aliens === 1 ? "" : "s"} · {hud.kills} down</div>
       {(Object.keys(PERKS) as PerkId[]).some(k => hud.perks[k]) && <div className="orbit-meta">{(Object.keys(PERKS) as PerkId[]).filter(k => hud.perks[k]).map(k => `${PERKS[k].name} ${hud.perks[k]}`).join(" · ")}</div>}
       {hud.grabbing && <div className="orbit-meta beam">Gravity beam locked. Release to fling.</div>}
     </section>}
@@ -770,12 +725,12 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
       <span>MOTHERSHIP</span><div><i style={{ width: `${hud.boss.hp / hud.boss.max * 100}%` }} /></div>
     </div>}
 
-    {log.length > 0 && <aside className="orbit-log" aria-label="Collected commits">
-      <span className="orbit-eyebrow">COMMITS COLLECTED</span>
-      {log.slice(0, 5).map(({ planet, commit }) => <a key={planet.repo.full_name + commit.sha} href={commitUrl(planet.repo, commit.sha)} target="_blank" rel="noreferrer">
+    {log.length > 0 && <details className="orbit-log">
+      <summary className="orbit-eyebrow">COMMIT LOG · {log.length}</summary>
+      {log.map(({ planet, commit }) => <a key={planet.repo.full_name + commit.sha} href={commitUrl(planet.repo, commit.sha)} target="_blank" rel="noreferrer">
         <b>{planet.repo.name}</b> <code>{commit.sha.slice(0, 7)}</code> {clip(firstLine(commit.commit.message), 54)}
       </a>)}
-    </aside>}
+    </details>}
 
     {hud?.comet && !jumpOpen && <section className="orbit-card comet" aria-label={`${CREATOR.name}'s comet`}>
       <div className="orbit-card-head"><strong>{CREATOR.name}'s comet</strong><span>@{CREATOR.login}</span></div>
@@ -858,8 +813,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
       {hud.board.length === 1 && <p>Nobody else is here yet. Share this page, or check the hyperjump gate for busier universes.</p>}
       <div className="orbit-emotes" role="group" aria-label="Emotes">{EMOTES.map((e, i) => <button type="button" key={e} onClick={() => sendEmote(i)} title={`Key ${i + 1}`}>{e}</button>)}</div>
     </aside>}
-    {sheet ? <KeySheet touch={touch} keys={keys} music={music} onMusic={() => setMusic(v => !v)} onClose={() => setSheet(false)} onReplay={() => { saveLessons([]); setSheet(false); }} />
-      : <Tutorial done={lessons} touch={touch} keys={keys} onSkip={() => saveLessons(LESSONS.map(l => l.id))} />}
+    {!sheet && <Tutorial done={lessons} touch={touch} keys={keys} onSkip={() => saveLessons(LESSONS.map(l => l.id))} />}
     </>}
   </div>;
 }
@@ -938,6 +892,14 @@ function drawRadar(cv: HTMLCanvasElement | null, sim: Sim, pal: Palette) {
   g.clearRect(0, 0, W, W);
   g.fillStyle = "rgba(6,10,28,.72)"; g.beginPath(); g.arc(R, R, R - 1, 0, Math.PI * 2); g.fill();
   g.strokeStyle = "rgba(116,226,255,.25)"; g.lineWidth = 1;
+  // Long ticks mark the four cardinal directions.
+  g.save(); g.translate(R, R);
+  for (let i = 0; i < 48; i++) {
+    g.fillStyle = i % 12 === 0 ? "#c1f5ff" : "rgba(159,232,255,.5)";
+    g.fillRect(-.75, 3 - R, 1.5, i % 12 === 0 ? 8 : 3);
+    g.rotate(Math.PI / 24);
+  }
+  g.restore();
   for (const r of [.33, .66, 1]) { g.beginPath(); g.arc(R, R, (R - 2) * r, 0, Math.PI * 2); g.stroke(); }
   const dot = (x: number, z: number, color: string, size: number) => {
     const dx = (x - s.x) * k, dz = (z - s.z) * k; if (Math.hypot(dx, dz) > R - 3) return;
