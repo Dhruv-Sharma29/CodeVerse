@@ -56,7 +56,7 @@ export default function Explorer({ onImport, onDemo }: { onImport: () => void; o
   const [evolutionPlaying, setEvolutionPlaying] = useState(false);
   const [category, setCategory] = useState<string>("trending");
   const attemptedHandle = useRef<string | undefined>(undefined);
-  const handleInput = useRef<HTMLInputElement>(null);
+  const [viewReset, setViewReset] = useState(0);
   const [retry, setRetry] = useState(0);
   const [detailRetry, setDetailRetry] = useState(0);
   const controller = useRef<AbortController | null>(null);
@@ -98,7 +98,7 @@ export default function Explorer({ onImport, onDemo }: { onImport: () => void; o
         setRepos(data.repositories); setUpdated(data.fetchedAt); setProfile(null); setMode("trending"); setHasMore(false);
         history.replaceState(null, "", "/explorer/");
       }
-      setQuery(""); setSector(0); setPage(1);
+      setQuery(""); setSector(0); setPage(1); setViewReset(v => v + 1);
     } catch (e) { if (!task.signal.aborted) setError(errorMessage(e)); }
     finally { if (!task.signal.aborted) setBusy(false); }
   }
@@ -198,36 +198,47 @@ export default function Explorer({ onImport, onDemo }: { onImport: () => void; o
   };
 
   const selectCommit = (index: number) => { setPlaying(false); setCommitIndex(index); };
-  const showRepo = (repo: Repository) => { setSelected(repo); setPlaying(false); setRetry(0); setDetailRetry(0); };
+  const showRepo = (repo: Repository) => {
+    setSelected(repo); setPlaying(false); setEvolutionPlaying(false); setRetry(0); setDetailRetry(0);
+    if (matchMedia("(max-width: 760px)").matches) window.scrollTo(0, 0);
+  };
   return <div className={`explorer ${selected ? "is-focused" : ""}`}>
     <header className="explorer-header">
-      <button className="brand" onClick={() => void openUniverse()} aria-label="Codeverse monthly trending"><span className="brand-orbit">✳</span> CODEVERSE <span className="brand-tag">EXPLORER</span></button>
+      <button className="brand" onClick={() => void openUniverse()} aria-label="Codeverse monthly trending">
+        <svg width="34" height="34" viewBox="0 0 36 36" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <circle cx="18" cy="18" r="11" />
+          <ellipse cx="18" cy="18" rx="18" ry="4.7" transform="rotate(-32 18 18)" />
+          <circle cx="29" cy="5" r="2" fill="currentColor" stroke="none" />
+        </svg>
+        CodeVerse <span className="brand-tag">Explorer</span>
+      </button>
       <form className="handle-search" onSubmit={e => {e.preventDefault();if(handle.trim()) void openUniverse(handle);}}>
-        <span aria-hidden="true">@</span><input ref={handleInput} aria-label="GitHub username" placeholder="Enter a GitHub handle" value={handle} onChange={e => setHandle(e.target.value)} maxLength={100} />
-        <button type="submit" disabled={busy || !handle.trim()}>Explore <span aria-hidden="true">↗</span></button>
+        <span aria-hidden="true">@</span><input aria-label="GitHub username" placeholder="GitHub username or profile URL" value={handle} onChange={e => setHandle(e.target.value)} maxLength={100} />
+        <button type="submit" disabled={busy || !handle.trim()}>Explore <span aria-hidden="true">→</span></button>
       </form>
-      <button type="button" className="your-universe-cta" onClick={() => handleInput.current?.focus()}>Your Universe ↗</button>
-      <button className="quiet-button import-button" onClick={onImport}>Import bundle <span aria-hidden="true">↥</span></button>
+      <div className="explorer-actions">
+        <button className="import-button" onClick={onImport}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 14v6h16v-6" /></svg>
+          Import<span> bundle</span>
+        </button>
+        <a href="/">Play Orbit <span aria-hidden="true">↗</span></a>
+      </div>
     </header>
     <div className="explorer-body">
       <aside className="repository-sidebar">
-        <div className="section-eyebrow"><span className="status-dot" /> {mode === "trending" ? "GITHUB DISCOVERY" : "PERSONAL UNIVERSE"}</div>
-        <h1>{profile ? `@${profile.login}` : <>A month of <br />new gravity.</>}</h1>
-        <p className="sidebar-description">{profile ? (profile.bio || `Explore ${profile.name ?? profile.login}’s public repositories, one world at a time.`) : "The repositories pulling the open-source world into their orbit."}</p>
         <div className="source-summary">
-          <span>{mode === "trending" ? "↗ Trending this month" : `${compact(profile?.public_repos ?? 0)} public repositories`}</span>
-          {mode === "trending" ? <a href="https://github.com/trending?since=monthly" target="_blank" rel="noreferrer" aria-label="Source: GitHub monthly trending">GitHub ↗</a> : <button className="text-button" onClick={() => void openUniverse()}>Trending ↗</button>}
+          <h1>{profile ? "Repositories" : "Trending"}</h1>
+          {mode === "trending" ? <a href="https://github.com/trending?since=monthly" target="_blank" rel="noreferrer" aria-label="Source: GitHub monthly trending">GitHub ↗</a> : <button className="text-button" onClick={() => void openUniverse()}>← Trending</button>}
         </div>
-        {mode === "trending" && <div className="category-chips" role="tablist" aria-label="Discovery categories">
-          {SPOTLIGHT_CATEGORIES.map(cat => (
-            <button key={cat.id} type="button" className={`category-chip ${category === cat.id ? "active" : ""}`}
-              onClick={() => setCategory(cat.id)}>
-              {cat.label}
-            </button>
-          ))}
+        {profile && <UniverseCard profile={profile} repositories={repos} onEvolve={timeline ? startEvolution : undefined} />}
+        {mode === "trending" && <div className="discovery-tools">
+          <span>This month</span>
+          <select aria-label="Spotlight category" value={category} onChange={e => setCategory(e.target.value)}>
+            {SPOTLIGHT_CATEGORIES.map(cat => <option key={cat.id} value={cat.id}>{cat.id === "trending" ? "Spotlights" : cat.label}</option>)}
+          </select>
         </div>}
         {mode === "trending" && category !== "trending" && <div className="spotlight-handles">
-          <span className="spotlight-title">Spotlight Universes:</span>
+          <span className="spotlight-title">Featured profiles</span>
           <div className="spotlight-chips">
             {SPOTLIGHT_CATEGORIES.find(c => c.id === category)?.handles.map(h => (
               <button key={h} type="button" className="spotlight-chip" onClick={() => void openUniverse(h)}>
@@ -236,47 +247,36 @@ export default function Explorer({ onImport, onDemo }: { onImport: () => void; o
             ))}
           </div>
         </div>}
-        <label className="repo-filter"><span aria-hidden="true">⌕</span><input aria-label="Filter repositories" placeholder="Find a repository or language" value={query} onChange={e => {setQuery(e.target.value);setSector(0);}} /></label>
-        <div className="repository-list" aria-label="Repositories" aria-busy={busy}>
+        <label className="repo-filter">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" /></svg>
+          <input type="search" aria-label="Filter repositories" placeholder="Filter by repo or language" value={query} onChange={e => {setQuery(e.target.value);setSector(0);}} />
+        </label>
+        <div className="repo-columns"><span>Repositories · {filtered.length}</span><span>{mode === "trending" ? "Stars gained" : "Stars"}</span></div>
+        <div className="repository-list" key={sector} aria-label="Repositories" aria-busy={busy}>
           {busy ? <div className="list-state"><span className="loader" /> Mapping the universe…</div> : visible.map((repo, i) => <button key={repo.id}
             className={`repository-row ${selected?.id === repo.id ? "selected" : ""}`} onClick={() => showRepo(repo)}>
             <span className="repo-number">{String(sector * SECTOR_SIZE + i + 1).padStart(2,"0")}</span>
-            <span className="repo-row-copy"><strong>{repo.name}</strong><span>{repo.full_name.split("/")[0]} <i>·</i> {repo.language ?? "Mixed"}</span></span>
-            <span className="repo-row-stars">{repo.monthlyStars !== undefined ? `+${compact(repo.monthlyStars)}` : `☆ ${compact(repo.stargazers_count)}`}</span>
+            <span className="repo-row-copy"><strong>{repo.name}</strong><span><i style={{background:planetStyle(repo).glow}} />{repo.language ?? "Mixed"} · {repo.full_name.split("/")[0]}</span></span>
+            <span className="repo-row-stars"><span aria-hidden="true">★</span> {repo.monthlyStars !== undefined ? `+${compact(repo.monthlyStars)}` : compact(repo.stargazers_count)}</span>
           </button>)}
           {!busy && !visible.length && <p className="list-state">{query ? "No repositories match your search." : "No public repositories in this universe yet."}</p>}
         </div>
         {error && <div className="explorer-error" role="alert">{error}<button onClick={() => void openUniverse(attemptedHandle.current)}>Retry</button></div>}
         <div className="sector-controls"><button aria-label="Previous repository sector" disabled={sector === 0 || busy} onClick={() => setSector(p => p - 1)}>←</button><span>SECTOR {String(sector + 1).padStart(2,"0")} / {String(sectorCount).padStart(2,"0")}</span><button aria-label="Next repository sector" disabled={sector >= sectorCount - 1 || busy} onClick={() => setSector(p => p + 1)}>→</button></div>
         {hasMore && <button className="load-more" disabled={loadingMore || busy} onClick={() => void moreRepositories()}>{loadingMore ? "Loading…" : `Load more repositories (${repos.length} loaded)`}</button>}
-        <div className="sidebar-bottom"><span className="tiny-orbit">◌</span><p>Every repository, a world.<br /><span>Every commit, a little history.</span></p></div>
       </aside>
-      <main className={`universe-stage ${profile && !selected ? "has-universe-card" : ""}`}>
+      <main className="universe-stage">
         <div className="stage-caption">
-          <div className="section-eyebrow">{selected ? "REPOSITORY ORBIT" : (profile ? "EXPLORE THE CONSTELLATION" : "TRENDING THIS MONTH · GITHUB")}</div>
-          <h2>{selected ? selected.name : profile ? `${profile.name ?? profile.login}’s system` : "Open source. Outer space."}</h2>
-          <p>{selected ? `${selected.language ?? "Mixed languages"} world · select a comet to inspect a recent commit` : "Select a repository planet to discover what’s happening beneath the surface."}</p>
+          <div className="section-eyebrow">{selected ? "Repository orbit" : `Sector ${String(sector + 1).padStart(2, "0")}  /  ${String(sectorCount).padStart(2, "0")}`}</div>
+          <h2>{selected ? selected.name : profile ? `${profile.name ?? profile.login}’s system` : "Repository map"}</h2>
         </div>
-        {profile && !selected && <UniverseCard profile={profile} repositories={repos} onEvolve={timeline ? startEvolution : undefined} />}
         {selected && <button className="back-to-system" onClick={() => {setSelected(null);setPlaying(false);}}>← All planets</button>}
         <div className="system-canvas">
           <RepositorySystem repositories={busy ? [] : visible} selected={selected} commits={commits} contributors={contributors} moons={moons} commitIndex={commitIndex}
             onRepo={showRepo} onCommit={selectCommit} onContributor={contributor => void openUniverse(contributor.login)}
-            centerLabel={profile?.login ?? "OPEN SOURCE"} motion={motion} />
+            centerLabel={profile?.login ?? "OPEN SOURCE"} motion={motion} viewReset={viewReset} />
         </div>
-        <div className="cosmic-legend" aria-label="Universe visual legend">
-          <span><b className="legend-star">★</b> GitHub stars</span>
-          <span><b>●</b> repository planet</span>
-          <span><b className="legend-moon">●</b> branch moon</span>
-          <span><b className="legend-star">◆</b> release moon</span>
-          <span><b className="legend-comet">✧</b> recent commit</span>
-          <span><b className="legend-nebula">✦</b> primary-language nebula</span>
-          <span><b className="legend-satellite">▣</b> contributor satellite</span>
-          <span><b className="legend-black-hole">◉</b> archived black hole</span>
-          <span><b className="legend-atmosphere">○</b> activity atmosphere</span>
-          <span><b>↕</b> size = stars + forks + recency</span>
-        </div>
-        {evolutionActive && timeline && <div className="evolution-player">
+        {!selected && evolutionActive && timeline && <div className="evolution-player">
           <button className="play-toggle" aria-label={evolutionPlaying ? "Pause universe evolution" : "Play universe evolution"}
             onClick={() => {
               if (!evolutionPlaying && evolutionTime >= timeline.endMs) setEvolutionTime(timeline.startMs);
@@ -305,7 +305,35 @@ export default function Explorer({ onImport, onDemo }: { onImport: () => void; o
             <input aria-label="Recent commit timeline" type="range" min={0} max={Math.max(0,commits.length - 1)} value={commitIndex} onChange={e => selectCommit(Number(e.target.value))} /></div>
           <span>{commitIndex + 1}<small> / {commits.length}</small></span>
         </div>}
-        <div className="stage-bottom"><span>DRAG TO ORBIT <i>·</i> SCROLL TO ZOOM</span><button className="text-button" onClick={() => setMotion(m => !m)}>{motion ? "Pause rotation" : "Resume rotation"}</button></div>
+        <div className="stage-bottom">
+          <span className="map-hint">Drag to orbit <i>·</i> Scroll to zoom <i>·</i> Select a {selected ? "commit" : "planet"}</span>
+          <div className="map-controls">
+            <button onClick={() => setMotion(m => !m)} aria-label={motion ? "Pause rotation" : "Resume rotation"}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d={motion ? "M8 5v14M16 5v14" : "M6 4v16l13-8Z"} /></svg>{motion ? "Pause" : "Resume"}
+            </button>
+            <button onClick={() => setViewReset(v => v + 1)} aria-label="Reset view">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v6h6M3 11a9 9 0 1 1 2 7" /></svg>Reset
+            </button>
+            <details className="map-key" onKeyDown={e => {
+              if (e.key === "Escape") e.currentTarget.open = false;
+            }}>
+              <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 9-4 9 4-9 4ZM3 12l9 4 9-4M3 17l9 4 9-4" /></svg>Map key</summary>
+              <div className="cosmic-legend" aria-label="Universe visual legend">
+                <span><b className="legend-star">★</b> GitHub stars</span>
+                <span><b>●</b> repository planet</span>
+                <span><b className="legend-moon">●</b> branch moon</span>
+                <span><b className="legend-star">◆</b> release moon</span>
+                <span><b className="legend-comet">✧</b> recent commit</span>
+                <span><b className="legend-nebula">✦</b> primary-language nebula</span>
+                <span><b className="legend-satellite">▣</b> contributor satellite</span>
+                <span><b className="legend-black-hole">◉</b> archived black hole</span>
+                <span><b className="legend-atmosphere">○</b> activity atmosphere</span>
+                <span><b>↕</b> size = stars + forks + recency</span>
+                <p>Brighter atmospheres show more recent pushes. Bright ≤30 days, medium 31–90, faint 91–365, minimal over a year, neutral if unknown. Orbit paths are decorative.</p>
+              </div>
+            </details>
+          </div>
+        </div>
       </main>
       {selected && <aside className="repository-detail" aria-label="Repository details">
         <div className="section-eyebrow">PLANET DOSSIER<button className="text-button" aria-label="Close repository details" onClick={() => {setSelected(null);setPlaying(false);}}>✕</button></div>
@@ -365,6 +393,9 @@ export default function Explorer({ onImport, onDemo }: { onImport: () => void; o
       </aside>}
     </div>
     {inspecting && <CommitInspector key={inspecting.commit.sha} repo={inspecting.repo} commit={inspecting.commit} onClose={() => setInspecting(null)} />}
-    <footer className="explorer-footer"><span><span className="status-dot" /> {mode === "trending" ? "LIVE MONTHLY TRENDING" : "PUBLIC GITHUB DATA"}{updated && ` · retrieved ${date(updated)}`}</span><span>Atmosphere by last push: ≤30d bright / 31–90d medium / 91–365d faint / &gt;365d minimal / unknown neutral <i>·</i> orbit paths are decorative</span><button onClick={onDemo}>Local history viewer ↗</button></footer>
+    <footer className="explorer-footer">
+      <span><span className="status-dot" /> {mode === "trending" ? "GitHub Trending" : "Public GitHub data"}{updated && ` · Updated ${date(updated)}`}</span>
+      <button onClick={onDemo}>Local history viewer ↗</button>
+    </footer>
   </div>;
 }

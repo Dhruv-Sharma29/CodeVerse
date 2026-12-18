@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Html, OrbitControls } from "@react-three/drei";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
+import { StarCloud } from "../game/StarCloud";
 import { World, Sun } from "./World";
 import { planetStyle, seedFor, starEncoding } from "../github/planetStyle";
 import type { Repository, GitCommit, Contributor } from "../github/api";
@@ -28,8 +29,8 @@ const compactStars = (value: number) => new Intl.NumberFormat("en", { notation: 
 
 function Orbit({ radius, opacity = .1 }: { radius: number; opacity?: number }) {
   return <mesh rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
-    <ringGeometry args={[radius, radius + .018, 160]} />
-    <meshBasicMaterial color="#9a9eb8" transparent opacity={opacity} side={THREE.DoubleSide} depthWrite={false} />
+    <ringGeometry args={[radius, radius + .036, 160]} />
+    <meshBasicMaterial color="#89b7f3" transparent opacity={opacity} side={THREE.DoubleSide} depthWrite={false} />
   </mesh>;
 }
 
@@ -204,56 +205,72 @@ function OrbitingRepo({ repo, angle, radius, y, motion, onOpen, onFocus, keyboar
   return <group ref={group} position={orbitPosition(angle, radius, y)}>
     <TechnologyNebula color={style.glow} seed={style.seed} radius={style.radius * 2.15} />
     <StarSparks stars={repo.stargazers_count} radius={style.radius} seed={style.seed} />
-    <World repo={repo} radius={style.radius} onClick={onOpen} animate={motion} />
+    <group rotation={[-.56, 0, (style.seed - .5) * 1.1]}>
+      <World repo={repo} radius={style.radius} onClick={onOpen} animate={motion} sunAtOrigin />
+    </group>
     <Html center position={[0, 0, 0]} zIndexRange={[8, 0]}>
       <button ref={label} title={`${repo.full_name} · ${style.activity.label}`} aria-label={`Open ${repo.full_name}. ${repo.archived ? "Archived repository. " : ""}${style.activity.label}.`}
         className={`planet-label ${keyboardActive ? "is-keyboard-active" : ""} ${repo.archived ? "is-archived" : ""}`}
         onClick={onOpen} onFocus={onFocus}>
-        <span className="planet-label-dot" style={{ background: style.glow }} />{repo.name} <span className="planet-stars">★ {compactStars(repo.stargazers_count)}</span>
+        <span className="planet-label-dot" style={{ background: style.glow }} /><span className="planet-name">{repo.name}</span> <span className="planet-stars">★ {compactStars(repo.stargazers_count)}</span>
         <small>{repo.archived ? "ARCHIVED · BLACK HOLE" : repo.language ?? "Mixed languages"}</small>
       </button>
     </Html>
   </group>;
 }
 
-const OVERVIEW_CAMERA = [0, 25, 34] as const;
+const OVERVIEW_CAMERA = [5, 29, 20] as const;
 const REPOSITORY_CAMERA = [0, 7.8, 12.5] as const;
 const FLY_SECONDS = 1.05;
 
 /** Keeps one camera alive across overview/detail mode and eases to the new framing. Any
  *  pointer interaction cancels the in-progress flight immediately. */
-function CameraRig({ selected, motion }: { selected: boolean; motion: boolean }) {
+function CameraRig({ selected, motion, viewReset }: { selected: boolean; motion: boolean; viewReset: number }) {
   const camera = useThree((state) => state.camera);
   const controls = useRef<OrbitControlsImpl>(null);
-  const previous = useRef(selected);
+  const aspect = useThree(state => state.size.width / state.size.height);
+  // Fit the full ellipse on narrow screens without changing the field of view.
+  const distance = selected ? Math.max(18, 18 / aspect) : Math.max(36, 51 / aspect);
+  const previous = useRef<{ selected: boolean; viewReset: number; distance: number } | null>(null);
   const flight = useRef<null | {
     from: THREE.Vector3; to: THREE.Vector3;
     fromTarget: THREE.Vector3; toTarget: THREE.Vector3; elapsed: number;
   }>(null);
 
   useEffect(() => {
-    if (previous.current === selected) return;
-    previous.current = selected;
+    const last = previous.current;
     const control = controls.current;
+    if (!control || !Number.isFinite(distance)) return;
+    const changed = last?.selected !== selected || last.viewReset !== viewReset;
+    if (!changed && last.distance === distance) return;
+    previous.current = { selected, viewReset, distance };
+    const to = new THREE.Vector3(...(selected ? REPOSITORY_CAMERA : OVERVIEW_CAMERA)).setLength(distance);
+    if (!last || !motion || !changed) {
+      flight.current = null;
+      camera.position.copy(to);
+      control.target.set(0, 0, 0);
+      control.update();
+      return;
+    }
     flight.current = {
       from: camera.position.clone(),
-      to: new THREE.Vector3(...(selected ? REPOSITORY_CAMERA : OVERVIEW_CAMERA)),
+      to,
       fromTarget: control?.target.clone() ?? new THREE.Vector3(),
       toTarget: new THREE.Vector3(),
       elapsed: 0,
     };
-    if (control) control.autoRotate = false;
-  }, [camera, selected]);
+    control.autoRotate = false;
+  }, [camera, selected, distance, viewReset, motion]);
 
   useEffect(() => {
-    if (controls.current && !flight.current) controls.current.autoRotate = motion;
-  }, [motion]);
+    if (controls.current && !flight.current) controls.current.autoRotate = motion && selected;
+  }, [motion, selected]);
 
   useFrame((_, delta) => {
     const active = flight.current;
     const control = controls.current;
     if (!active || !control) return;
-    active.elapsed += Math.min(delta, .1);
+    active.elapsed += motion ? Math.min(delta, .1) : FLY_SECONDS;
     const linear = Math.min(1, active.elapsed / FLY_SECONDS);
     const eased = 1 - Math.pow(1 - linear, 3);
     camera.position.lerpVectors(active.from, active.to, eased);
@@ -261,18 +278,18 @@ function CameraRig({ selected, motion }: { selected: boolean; motion: boolean })
     control.update();
     if (linear === 1) {
       flight.current = null;
-      control.autoRotate = motion;
+      control.autoRotate = motion && selected;
     }
   });
 
   const interrupt = () => {
     flight.current = null;
-    if (controls.current) controls.current.autoRotate = motion;
+    if (controls.current) controls.current.autoRotate = motion && selected;
   };
   return <OrbitControls ref={controls} makeDefault enablePan={false} enableDamping dampingFactor={.07}
-    autoRotate={motion} autoRotateSpeed={selected ? .5 : .7}
-    minDistance={selected ? 7 : 16} maxDistance={selected ? 24 : 52}
-    maxPolarAngle={Math.PI * .48} minPolarAngle={.2} onStart={interrupt} />;
+    autoRotate={motion && selected} autoRotateSpeed={.5}
+    minDistance={selected ? 7 : 16} maxDistance={Math.max(selected ? 24 : 52, distance * 1.4)}
+    maxPolarAngle={Math.PI * (selected ? .48 : .34)} minPolarAngle={.2} onStart={interrupt} />;
 }
 
 /** Owns orbital motion and collision response for the whole system. State stays with this
@@ -349,15 +366,31 @@ function LabelLayout({ registry, debug }: { registry: PlanetRegistry; debug: boo
     }
     if (!items.length) return;
 
-    // The sun label is fixed furniture: labels route around it rather than covering it.
-    const fixed: Rect[] = [];
+    // The orbit target stays at the origin. Reserve the solar disc as well as
+    // the text and controls so an outer label cannot cover them on a phone.
+    const sunRadius = camera.projectionMatrix.elements[5] * bounds.height / camera.position.length();
+    const fixed: Rect[] = [{
+      x: bounds.width / 2 - sunRadius, y: bounds.height / 2 - sunRadius,
+      width: sunRadius * 2, height: sunRadius * 2,
+    }];
+    const stage = canvas.closest(".universe-stage");
+    stage?.querySelectorAll(".stage-caption, .stage-bottom, .evolution-player").forEach(node => {
+      const rect = node.getBoundingClientRect();
+      fixed.push({ x: rect.x - bounds.x, y: rect.y - bounds.y, width: rect.width, height: rect.height });
+    });
     // drei portals each <Html> into its own wrapper, so the sun label is a sibling branch of
     // the canvas rather than a descendant — search from the shared stage container.
     const sun = canvas.closest(".system-canvas")?.querySelector<HTMLElement>(".sun-label")
       ?? canvas.parentElement?.parentElement?.querySelector<HTMLElement>(".sun-label");
     if (sun) {
       const rect = sun.getBoundingClientRect();
-      if (rect.width) fixed.push({ x: rect.x - bounds.x - 12, y: rect.y - bounds.y - 12, width: rect.width + 24, height: rect.height + 24 });
+      const x = rect.x - bounds.x, y = rect.y - bounds.y;
+      // Fade the centre caption when a planet passes in front of its text.
+      const obscured = items.some(item =>
+        Math.abs(item.x - x - rect.width / 2) < rect.width / 2 + item.planetRadius + 4 &&
+        Math.abs(item.y - y - rect.height / 2) < rect.height / 2 + item.planetRadius + 4);
+      sun.style.opacity = obscured ? "0" : "1";
+      if (rect.width) fixed.push({ x: x - 5, y: y - 5, width: rect.width + 10, height: rect.height + 10 });
     }
 
     const placements = layoutLabels(items, fixed, { width: bounds.width, height: bounds.height }, anchors.current);
@@ -425,10 +458,10 @@ function LabelLayout({ registry, debug }: { registry: PlanetRegistry; debug: boo
   return null;
 }
 
-export function RepositorySystem({ repositories, selected, commits, contributors, moons, commitIndex, onRepo, onCommit, onContributor, centerLabel, motion }: {
+export function RepositorySystem({ repositories, selected, commits, contributors, moons, commitIndex, onRepo, onCommit, onContributor, centerLabel, motion, viewReset }: {
   repositories: Repository[]; selected: Repository | null; commits: GitCommit[]; contributors: Contributor[]; moons: RepositoryMoon[]; commitIndex: number;
   onRepo: (repo: Repository) => void; onCommit: (index: number) => void; onContributor: (contributor: Contributor) => void;
-  centerLabel: string; motion: boolean;
+  centerLabel: string; motion: boolean; viewReset: number;
 }) {
   // One registry per mounted system; see PlanetRegistry above for why it is not module state.
   const [registry] = useState<PlanetRegistry>(() => new Map());
@@ -448,25 +481,24 @@ export function RepositorySystem({ repositories, selected, commits, contributors
     else if ((event.key === "Enter" || event.key === " ") && keyboardRepo) onRepo(keyboardRepo);
   };
   return <><Canvas className="repository-system" dpr={[1,1.75]}
-    camera={{ position: [0,25,34], fov: 43, near: .1, far: 300 }} tabIndex={0}
+    camera={{ position: [...OVERVIEW_CAMERA], fov: 43, near: .1, far: 300 }} tabIndex={0}
     aria-label={selected ? `${selected.full_name} repository orbit` : `Repository planetary system. ${keyboardRepo ? `${keyboardRepo.full_name} selected. ` : ""}Use arrow keys to choose a repository and Enter to open it.`}
     onKeyDown={handleSystemKey}
     fallback={<p className="canvas-fallback">3D needs WebGL. You can still explore every repository and commit from the lists.</p>}>
     <color attach="background" args={["#07090f"]} />
     <ambientLight intensity={.75} />
     <directionalLight position={[8,12,10]} intensity={1.1} color="#f2dfbf" />
-    {/* autoRotate orbits the camera around the system; three.js pauses it while the user is dragging
-        and resumes afterwards. The "Pause rotation" button and reduced-motion both drive `motion`. */}
-    <CameraRig selected={Boolean(selected)} motion={motion} />
+    <StarCloud seed={.32} intensity={.17} />
+    <CameraRig selected={Boolean(selected)} motion={motion} viewReset={viewReset} />
     {selected ? <>
       <World repo={selected} radius={2.15} active animate={motion} />
       <RepositoryObjects repo={selected} commits={commits} contributors={contributors} moons={moons} activeIndex={commitIndex}
         motion={motion} onCommit={onCommit} onContributor={onContributor} debug={debugLayout} />
     </> : <>
       <Sun animate={motion} />
-      <Html center position={[0,3.3,0]} zIndexRange={[12,10]}><span className="sun-label">{centerLabel}</span></Html>
+      <Html center position={[0,0,-3.85]} zIndexRange={[12,10]}><span className="sun-label">{centerLabel}</span></Html>
       <group scale={[ORBIT_X_SCALE,1,ORBIT_Z_SCALE]}>{placements.map(({ repo, radius }, index) =>
-        <Orbit key={repo.id} radius={radius} opacity={Math.max(.08, .24 - index * .018)} />)}</group>
+        <Orbit key={repo.id} radius={radius} opacity={.44 - index * .02} />)}</group>
       {placements.map(({ repo, angle, radius, y }, index) => (
         <OrbitingRepo key={repo.id} repo={repo} angle={angle} radius={radius} y={y}
           motion={motion} onOpen={() => onRepo(repo)} onFocus={() => setKeyboardIndex(index)}

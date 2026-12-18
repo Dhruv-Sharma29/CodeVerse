@@ -18,6 +18,13 @@ URL) to map their public repositories into planets. Users and organizations are
 supported. Filter by repository or language, move between eight-planet sectors,
 and load additional repository pages when available.
 
+![Explorer showing the monthly trending repositories and their orbits](images/explorer.jpg)
+
+Drag to orbit and scroll or pinch to zoom. **Reset** restores the camera framing.
+**Pause** holds the planets in place. **Map key** explains planet size, activity
+and the symbols in the map. **Spotlights** lists suggested profiles by topic.
+On phones, scroll below the map for the list or the selected repository’s details.
+
 Select a planet to inspect up to **60 recent default-branch commits** as satellites.
 Click a satellite, choose a commit in the list, or play the timeline. Pausing loads
 its additions, deletions, and changed files. The first eight files are displayed
