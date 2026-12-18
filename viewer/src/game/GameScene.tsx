@@ -2,10 +2,11 @@ import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Html, Stars } from "@react-three/drei";
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { alienBody, alienVertex, alienFragment } from "./xenofauna";
+import { StarCloud } from "./StarCloud";
 import { Sun, World } from "../scene/World";
 import { seedFor } from "../github/planetStyle";
-import { squadmate, PATTERNS, PORTAL_R, SHIELD_HP, SUN_R, bugTarget, novaRadius, type HullId, type Input, type Planet, type Sim } from "./sim";
+import { ALIENS, type Alien, type AlienKind, squadmate, PATTERNS, PORTAL_R, SHIELD_HP, SUN_R, bugTarget, novaRadius, type HullId, type Input, type Planet, type Sim } from "./sim";
 import { airframe } from "./airframe";
 import { HOLD, STORM } from "./events";
 import { QUALITY, type Palette } from "./settings";
@@ -548,116 +549,108 @@ function Pings({ sim }: { sim: Sim }) {
   </group>)}</>;
 }
 
-/** Alien hulls, built once. Each kind reads by shape as well as colour: lens saucer, arrowhead hunter, spiked mine. */
-let alienGeo: { saucer: THREE.BufferGeometry; hunter: THREE.BufferGeometry; swarmer: THREE.BufferGeometry; bug: THREE.BufferGeometry; cross: THREE.BufferGeometry } | null = null; // swarmer = spikes only; its core is a separate glowing mesh
-function alienGeometry() {
-  if (alienGeo) return alienGeo;
-  const lens = [[0, -.55], [1.2, -.5], [2.3, -.18], [2.75, 0], [2.3, .2], [1.4, .42], [0, .46]].map(([x, y]) => new THREE.Vector2(x, y));
-  const arrow = new THREE.Shape();
-  [[2.3, 0], [-1.4, 1.7], [-.7, .35], [-1.2, 0], [-.7, -.35], [-1.4, -1.7]].forEach(([x, y], i) => i ? arrow.lineTo(x, y) : arrow.moveTo(x, y));
-  const hunter = new THREE.ExtrudeGeometry(arrow, { depth: .3, bevelEnabled: true, bevelThickness: .14, bevelSize: .1, bevelSegments: 1, steps: 1 });
-  hunter.translate(0, 0, -.15).rotateX(-Math.PI / 2);
-  // Spiked mine: six dark spikes along the axes around a glowing core.
-  const dirs = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
-  const spikes = dirs.map(([x, y, z]) => {
-    const c = new THREE.ConeGeometry(.24, .95, 5).translate(0, .8, 0);
-    c.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(x, y, z)));
-    return c.toNonIndexed();
-  });
-  const swarmer = mergeGeometries(spikes)!;
-  // Bug: a dark octagonal puck under a glowing plus sign, the healer's mark.
-  const bug = new THREE.CylinderGeometry(1.45, 1.8, .55, 8);
-  const cross = mergeGeometries([new THREE.BoxGeometry(1.7, .26, .52), new THREE.BoxGeometry(.52, .26, 1.7)])!;
-  return alienGeo = { saucer: new THREE.LatheGeometry(lens, 32), hunter, swarmer, bug, cross };
-}
-const RIM_BULBS = 8;
-/** Instances per alien kind: above the 56-alien cap on a shared wave (MAX_WAVE), so a crowded wave never outgrows a buffer. */
 const ALIEN_CAP = 64;
-function Aliens({ sim, palette }: { sim: Sim; palette: Palette }) {
-  const hull = useRef<THREE.InstancedMesh>(null), dome = useRef<THREE.InstancedMesh>(null), bulbs = useRef<THREE.InstancedMesh>(null), shields = useRef<THREE.InstancedMesh>(null);
-  const hunter = useRef<THREE.InstancedMesh>(null), core = useRef<THREE.InstancedMesh>(null), swarm = useRef<THREE.InstancedMesh>(null), swarmCore = useRef<THREE.InstancedMesh>(null);
-  const bugs = useRef<THREE.InstancedMesh>(null), cross = useRef<THREE.InstancedMesh>(null), beams = useRef<THREE.InstancedMesh>(null);
-  const motherships = useRef<(THREE.Group | null)[]>([]);
-  const geo = alienGeometry(), halo = useMemo(() => makeHalo(140, 9), []);
-  const tint = useMemo(() => ({ saucer: new THREE.Color(palette.saucer), hunter: new THREE.Color(palette.hunter), swarmer: new THREE.Color(palette.swarmer), mothership: new THREE.Color(palette.mothership), bug: new THREE.Color(palette.bug) }), [palette]);
-  useFrame(() => {
-    let ns = 0, nb = 0, nh = 0, nw = 0, nm = 0, ng = 0, nsh = 0, nbug = 0, nbeam = 0;
+const enemyKinds = ["saucer", "hunter", "swarmer", "bug", "mothership"] as const;
+/** Ease turns independently of network updates. Pitch the shell
+ * towards the camera to keep the dorsal markings visible. */
+function Brood({ sim, kind, accent, reduced }: { sim: Sim; kind: AlienKind; accent: string; reduced: boolean }) {
+  const mesh = useRef<THREE.InstancedMesh>(null), material = useRef<THREE.ShaderMaterial>(null);
+  const geometry = useMemo(() => {
+    const body = alienBody(kind, accent);
+    body.setAttribute("state", new THREE.InstancedBufferAttribute(new Float32Array(ALIEN_CAP * 2), 2));
+    return body;
+  }, [kind, accent]);
+  const uniforms = useMemo(() => ({ time: { value: 0 }, movement: { value: reduced ? 0 : 1 } }), [reduced]);
+  const headings = useRef(new WeakMap<Alien, number>());
+  useFrame((_, dt) => {
+    const group = mesh.current;
+    if (!group || !material.current) return;
+    material.current.uniforms.time.value = sim.t;
+    const state = group.geometry.getAttribute("state");
+    let i = 0;
     for (const a of sim.aliens) {
-      const bob = Math.sin(a.spin * .7) * .4 + 1.5, yaw = -Math.atan2(a.vz, a.vx);
-      if (a.kind === "saucer") {
-        const tilt = a.held || a.flung > 0 ? a.spin : Math.hypot(a.vx, a.vz) * .015;
-        tmp.position.set(a.x, bob, a.z); tmp.rotation.set(tilt, a.spin * .3, 0); tmp.scale.setScalar(1); tmp.updateMatrix();
-        hull.current?.setMatrixAt(ns, tmp.matrix);
-        tmp.position.y = bob + .3; tmp.updateMatrix(); dome.current?.setMatrixAt(ns++, tmp.matrix);
-        if (a.shield) { // a bubble that thins as the shield is shot down
-          tmp.position.y = bob; tmp.rotation.set(0, a.spin, 0); tmp.scale.setScalar(.75 + .25 * a.shield / SHIELD_HP); tmp.updateMatrix(); shields.current?.setMatrixAt(nsh++, tmp.matrix);
+      if (a.kind !== kind || a.hp <= 0 || i >= ALIEN_CAP) continue;
+      const queen = kind === "mothership", speed = Math.hypot(a.vx, a.vz);
+      const tracking = kind === "saucer" || queen;
+      let target = Math.atan2(a.vz, a.vx);
+      if (tracking || speed < .05) {
+        let dx = sim.ship.x - a.x, dz = sim.ship.z - a.z;
+        for (const p of sim.remotes.values()) {
+          if (p.hp > 0 && (p.x-a.x)**2 + (p.z-a.z)**2 < dx*dx + dz*dz) {
+            dx = p.x - a.x; dz = p.z - a.z;
+          }
         }
-        // Rim lights chase around the hull.
-        for (let k = 0; k < RIM_BULBS && nb < ALIEN_CAP * RIM_BULBS; k++) {
-          const ang = k / RIM_BULBS * TAU + a.spin * .3;
-          tmp.position.set(a.x + Math.cos(ang) * 2.75, bob, a.z - Math.sin(ang) * 2.75); tmp.rotation.set(0, 0, 0);
-          tmp.scale.setScalar(.55 + .55 * Math.max(0, Math.cos(k / RIM_BULBS * TAU - a.spin * 2.5))); tmp.updateMatrix();
-          bulbs.current?.setMatrixAt(nb++, tmp.matrix);
-        }
-      } else if (a.kind === "hunter") {
-        tmp.position.set(a.x, bob, a.z); tmp.rotation.set(Math.sin(a.spin * .5) * .3, yaw, 0, "YXZ"); tmp.scale.setScalar(1); tmp.updateMatrix();
-        hunter.current?.setMatrixAt(nh, tmp.matrix);
-        tmp.position.y = bob + .4; tmp.scale.setScalar(1 + Math.sin(a.spin * 2) * .25); tmp.updateMatrix(); core.current?.setMatrixAt(nh++, tmp.matrix);
-      } else if (a.kind === "swarmer") {
-        tmp.position.set(a.x, 1.4, a.z); tmp.rotation.set(a.spin, a.spin * 1.3, 0, "XYZ"); tmp.scale.setScalar(1); tmp.updateMatrix();
-        swarm.current?.setMatrixAt(nw, tmp.matrix);
-        tmp.scale.setScalar(.9 + Math.sin(a.t * 9) * .15); tmp.updateMatrix(); swarmCore.current?.setMatrixAt(nw++, tmp.matrix);
-      } else if (a.kind === "bug") {
-        tmp.position.set(a.x, bob, a.z); tmp.rotation.set(0, a.spin * .4, 0); tmp.scale.setScalar(1); tmp.updateMatrix();
-        bugs.current?.setMatrixAt(nbug, tmp.matrix);
-        tmp.position.y = bob + .45; tmp.scale.setScalar(1 + Math.sin(a.t * 4) * .12); tmp.updateMatrix(); cross.current?.setMatrixAt(nbug++, tmp.matrix);
-        // Healing beam to the alien it mends (the same rule the host heals by, so every pilot sees it).
-        const m = bugTarget(sim, a);
-        if (m && nbeam < 8) {
-          const from = beamA.set(a.x, bob + .4, a.z), to = beamB.set(m.x, 1.5, m.z), len = from.distanceTo(to);
-          tmp.position.copy(from).lerp(to, .5); tmp.quaternion.setFromUnitVectors(UP, beamB.sub(from).normalize());
-          tmp.scale.set(1 + Math.sin(a.t * 12) * .35, len, 1 + Math.sin(a.t * 12) * .35); tmp.updateMatrix();
-          beams.current?.setMatrixAt(nbeam++, tmp.matrix); tmp.quaternion.identity();
-        }
-      } else {
-        const g = motherships.current[nm++]; if (!g) continue;
-        g.visible = true; g.position.set(a.x, 2.5 + Math.sin(a.spin) * .5, a.z); g.rotation.y = a.spin;
-        g.scale.setScalar(a.hitCool > .45 ? 1.06 : 1); // flinch on heavy hits
-        continue; // has its own glow
+        target = a.windup && a.windup.phase !== 1 ? a.windup.angle : Math.atan2(dz, dx);
       }
-      if (ng < 140) setHalo(halo, ng++, a.x, .6, a.z, tint[a.kind], a.kind === "swarmer" ? .45 : .6);
+      const previous = headings.current.get(a) ?? target;
+      const turn = Math.atan2(Math.sin(target - previous), Math.cos(target - previous));
+      const heading = previous + turn * (1 - Math.exp(-dt * (a.windup ? 14 : queen ? 3 : 9)));
+      headings.current.set(a, heading);
+      const slip = a.vz * Math.cos(heading) - a.vx * Math.sin(heading);
+      const bank = reduced ? 0 : a.held || a.flung > 0 ? a.spin : THREE.MathUtils.clamp(-slip * .012 - turn * .28, -.5, .5);
+      const radius = ALIENS[kind].r;
+      const charge = a.windup ? 1 - a.windup.left / PATTERNS[a.windup.phase].warning : 0;
+      const phase = a.id * 2.39996;
+      const breath = reduced ? 0 : Math.sin(sim.t * 2.6 + phase);
+      tmp.position.set(a.x, 1.2 + breath * radius * .07, a.z);
+      tmp.rotation.set(.28, 0, 0);
+      tmp.rotateY(-heading); tmp.rotateX(bank);
+      tmp.scale.setScalar(radius * (1 + .033 * breath + .04 * charge));
+      tmp.updateMatrix();
+      group.setMatrixAt(i, tmp.matrix);
+      state.setXY(i++, phase, Math.max(charge, a.hitCool > .45 ? .8 : 0));
     }
-    for (const [m, n] of [[hull, ns], [dome, ns], [bulbs, nb], [shields, nsh], [hunter, nh], [core, nh], [swarm, nw], [swarmCore, nw], [bugs, nbug], [cross, nbug], [beams, nbeam]] as const) if (m.current) { m.current.count = n; m.current.instanceMatrix.needsUpdate = true; }
-    commitHalo(halo, ng);
-    for (let i = nm; i < motherships.current.length; i++) { const g = motherships.current[i]; if (g) g.visible = false; }
+    group.count = i;
+    if (i) { group.instanceMatrix.needsUpdate = true; state.needsUpdate = true; }
+  });
+  return <instancedMesh ref={mesh} args={[geometry, undefined, ALIEN_CAP]} frustumCulled={false}>
+    <shaderMaterial ref={material} vertexShader={alienVertex} fragmentShader={alienFragment} uniforms={uniforms} vertexColors />
+  </instancedMesh>;
+}
+
+function Aliens({ sim, palette, reduced }: { sim: Sim; palette: Palette; reduced: boolean }) {
+  const shields = useRef<THREE.InstancedMesh>(null), beams = useRef<THREE.InstancedMesh>(null);
+  const halo = useMemo(() => makeHalo(ALIEN_CAP, 10), []);
+  const tint = useMemo(() => Object.fromEntries(enemyKinds.map(k => [k, new THREE.Color(palette[k])])), [palette]);
+  useFrame(() => {
+    let shieldCount = 0, beamCount = 0, n = 0;
+    for (const a of sim.aliens) {
+      if (a.hp <= 0) continue;
+      if (a.shield && shieldCount < ALIEN_CAP) {
+        tmp.position.set(a.x, 1.5, a.z); tmp.rotation.set(0, reduced ? 0 : a.spin, 0);
+        tmp.scale.setScalar(.75 + .25 * a.shield / SHIELD_HP); tmp.updateMatrix();
+        shields.current?.setMatrixAt(shieldCount++, tmp.matrix);
+      }
+      if (a.kind === "bug" && beamCount < 8) {
+        const target = bugTarget(sim, a);
+        if (target) {
+          const from = beamA.set(a.x, 1.5, a.z), to = beamB.set(target.x, 1.5, target.z), len = from.distanceTo(to);
+          tmp.position.copy(from).lerp(to, .5); tmp.quaternion.setFromUnitVectors(UP, beamB.sub(from).normalize());
+          const pulse = reduced ? 1 : 1 + Math.sin(sim.t * 12) * .35;
+          tmp.scale.set(pulse, len, pulse); tmp.updateMatrix();
+          beams.current?.setMatrixAt(beamCount++, tmp.matrix);
+        }
+      }
+      if (n < ALIEN_CAP) setHalo(halo, n++, a.x, .4, a.z, tint[a.kind], a.windup ? .96 : .18);
+    }
+    for (const [ref, count] of [[beams, beamCount], [shields, shieldCount]] as const) if (ref.current) {
+      ref.current.count = count;
+      if (count) ref.current.instanceMatrix.needsUpdate = true;
+    }
+    commitHalo(halo, n);
   });
   return <>
+    {enemyKinds.map(kind => <Brood key={kind} sim={sim} kind={kind} accent={palette[kind]} reduced={reduced} />)}
     <primitive object={halo} />
-    <instancedMesh ref={hull} args={[geo.saucer, undefined, ALIEN_CAP]} frustumCulled={false}><meshStandardMaterial color="#b9c2da" metalness={.35} roughness={.35} /></instancedMesh>
-    <instancedMesh ref={dome} args={[undefined, undefined, ALIEN_CAP]} frustumCulled={false}><sphereGeometry args={[1.15, 20, 10, 0, TAU, 0, Math.PI / 2]} /><meshStandardMaterial color={palette.saucer} emissive={palette.saucer} emissiveIntensity={1.3} roughness={.1} transparent opacity={.9} toneMapped={false} /></instancedMesh>
-    <instancedMesh ref={shields} args={[undefined, undefined, ALIEN_CAP]} frustumCulled={false}><icosahedronGeometry args={[3.9, 2]} /><meshBasicMaterial color="#9fe8ff" {...additive} opacity={.22} wireframe /></instancedMesh>
-    <instancedMesh ref={bulbs} args={[undefined, undefined, ALIEN_CAP * RIM_BULBS]} frustumCulled={false}><sphereGeometry args={[.22, 8, 6]} /><meshBasicMaterial color={palette.alienShot} toneMapped={false} /></instancedMesh>
-    <instancedMesh ref={hunter} args={[geo.hunter, undefined, ALIEN_CAP]} frustumCulled={false}><meshStandardMaterial color="#4a4f63" emissive={palette.hunter} emissiveIntensity={.18} metalness={.35} roughness={.35} flatShading /></instancedMesh>
-    <instancedMesh ref={core} args={[undefined, undefined, ALIEN_CAP]} frustumCulled={false}><octahedronGeometry args={[.6, 0]} /><meshBasicMaterial color={palette.hunter} toneMapped={false} /></instancedMesh>
-    <instancedMesh ref={swarm} args={[geo.swarmer, undefined, 60]} frustumCulled={false}><meshStandardMaterial color="#3d4152" metalness={.4} roughness={.35} flatShading /></instancedMesh>
-    <instancedMesh ref={swarmCore} args={[undefined, undefined, 60]} frustumCulled={false}><icosahedronGeometry args={[.62, 1]} /><meshBasicMaterial color={palette.swarmer} toneMapped={false} /></instancedMesh>
-    <instancedMesh ref={bugs} args={[geo.bug, undefined, 8]} frustumCulled={false}><meshStandardMaterial color="#2c3440" emissive={palette.bug} emissiveIntensity={.12} metalness={.4} roughness={.35} flatShading /></instancedMesh>
-    <instancedMesh ref={cross} args={[geo.cross, undefined, 8]} frustumCulled={false}><meshBasicMaterial color={palette.bug} toneMapped={false} /></instancedMesh>
-    <instancedMesh ref={beams} args={[undefined, undefined, 8]} frustumCulled={false}><cylinderGeometry args={[.13, .13, 1, 6, 1, true]} /><meshBasicMaterial color={palette.bug} {...additive} opacity={.55} /></instancedMesh>
-    {[0, 1].map(i => <group key={i} ref={el => { motherships.current[i] = el; }} visible={false}>
-      <mesh><cylinderGeometry args={[5.4, 6.6, 1.3, 40]} /><meshStandardMaterial color="#5d5a78" metalness={.4} roughness={.35} /></mesh>
-      <mesh position={[0, -.9, 0]}><cylinderGeometry args={[3.4, 2.2, .8, 32]} /><meshStandardMaterial color="#3a3650" metalness={.4} roughness={.4} /></mesh>
-      <mesh position={[0, .6, 0]}><sphereGeometry args={[3, 24, 14, 0, TAU, 0, Math.PI / 2]} /><meshStandardMaterial color={palette.mothership} emissive={palette.mothership} emissiveIntensity={1.5} transparent opacity={.85} toneMapped={false} /></mesh>
-      <mesh><torusGeometry args={[6.4, .2, 8, 48]} /><meshBasicMaterial color="#ff4fd8" toneMapped={false} /></mesh>
-      {Array.from({ length: 8 }, (_, k) => <mesh key={k} position={[Math.cos(k / 8 * TAU) * 7.2, 0, Math.sin(k / 8 * TAU) * 7.2]} rotation={[0, -k / 8 * TAU, 0]}>
-        <boxGeometry args={[1.8, .35, .5]} /><meshStandardMaterial color="#8c86b3" emissive="#ff4fd8" emissiveIntensity={.5} metalness={.7} roughness={.3} />
-      </mesh>)}
-      <sprite position={[0, -1.5, 0]} scale={[22, 22, 1]}><spriteMaterial map={glow()} color={palette.mothership} opacity={.55} {...additive} /></sprite>
-    </group>)}
+    <instancedMesh ref={shields} args={[undefined, undefined, ALIEN_CAP]} frustumCulled={false}>
+      <icosahedronGeometry args={[3.9, 1]} /><meshBasicMaterial color="#9fe8ff" {...additive} opacity={.33} wireframe />
+    </instancedMesh>
+    <instancedMesh ref={beams} args={[undefined, undefined, 8]} frustumCulled={false}>
+      <cylinderGeometry args={[.13, .13, 1, 6, 1, true]} /><meshBasicMaterial color={palette.bug} {...additive} opacity={.7} />
+    </instancedMesh>
   </>;
 }
 
-/** Bullet bolt laid along +X (direction of travel) and a tail cone whose tip trails behind at -X. */
 let boltGeo: { core: THREE.BufferGeometry; tail: THREE.BufferGeometry } | null = null;
 const bolts = () => boltGeo ??= {
   core: new THREE.CapsuleGeometry(.17, 1.4, 2, 6).rotateZ(Math.PI / 2),
@@ -804,11 +797,11 @@ export const GameScene = memo(function GameScene({ ctl, peers, color, hull, pale
   useLayoutEffect(() => { sim.particleLimit = QUALITY[quality].particles; }, [sim, quality]);
   const seed = useMemo(() => seedFor(sim.universe.room), [sim]);
   return <>
-    <color attach="background" args={["#03040c"]} />
-    <ambientLight intensity={.45} color="#8fa0d8" />
+    <StarCloud seed={seed} intensity={.45} />
+    <hemisphereLight intensity={.9} color="#cadbff" groundColor="#826dba" />
     <pointLight position={[0, 4, 0]} intensity={3.2} decay={0} color="#ffe2b0" />
     <directionalLight position={[20, 60, 40]} intensity={.6} />
-    <Stars radius={1100} depth={400} count={QUALITY[quality].stars} factor={9} fade speed={.6} />
+    <Stars radius={1100} depth={400} count={QUALITY[quality].stars} factor={14} fade speed={.6} />
     <Nebula seed={seed} sim={sim} />
     <group scale={SUN_R / 1.95}><Sun /></group>
     <Html center position={[0, SUN_R + 4, 0]} zIndexRange={[5, 0]} pointerEvents="none"><span className="orbit-label sun">{sim.universe.title}</span></Html>
@@ -824,7 +817,7 @@ export const GameScene = memo(function GameScene({ ctl, peers, color, hull, pale
     <DockFx ctl={ctl} />
     <LocalShip ctl={ctl} color={color} hull={hull} />
     {peers.map(p => <RemoteShip key={p.id} sim={sim} peer={p} />)}
-    <Aliens sim={sim} palette={palette} />
+    <Aliens sim={sim} palette={palette} reduced={ctl.reduceMotion} />
     <FireWarnings sim={sim} palette={palette} />
     <Bullets sim={sim} palette={palette} />
     <Beam sim={sim} />

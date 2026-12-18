@@ -55,6 +55,11 @@ about 8° of an alien's lead point.
 
 ## Aliens
 
+![Staged encounter with all five alien species around the player ship](images/aliens.jpg)
+
+Look for the saucer’s trailing tentacles, the hunter’s curved pincers and the swarmer’s crown of spikes.
+The healing bug has six legs and two glowing sacs. The mothership has a ridged shell, rows of spines and serrated claws.
+
 Waves begin a few seconds after the previous one is cleared. In multiplayer everyone in a universe
 fights the same aliens: they chase whichever pilot is nearest, and whoever lands the killing blow gets
 the points. Waves grow with company: each extra pilot adds about half a wave of aliens and a quarter more

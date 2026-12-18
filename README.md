@@ -19,7 +19,7 @@ fly through, where you can grab a repository and throw it, and where other peopl
 - **Fight.** Dash with **X**, chain kills and dodge the mothership’s three firing patterns every fifth wave.
 - **Fly together.** Choose **Squad** and share the invite. Squadmates can take on the boss together without damaging each other. The universe stays public.
 
-**155 viewer tests** run locally without external services. Start with [Getting started](docs/01-getting-started.md).
+**156 viewer tests** run locally without external services. Start with [Getting started](docs/01-getting-started.md).
 Full design record in [`docs/`](docs/README.md); everything the build got wrong on the way is in
 [`docs/10-implementation-notes.md`](docs/10-implementation-notes.md); everything *not* done, and
 whether that was a constraint or a choice, is in [`REMAINING.md`](REMAINING.md).
@@ -27,7 +27,7 @@ whether that was a constraint or a choice, is in [`REMAINING.md`](REMAINING.md).
 ```console
 $ cd viewer && npm install --legacy-peer-deps
 $ npm run dev                                   # game at :5173, explorer at :5173/explorer/, relay included
-$ npm test                                      # 155 tests, including local relay sockets
+$ npm test                                      # 156 tests, including local relay sockets
 $ npm run build && npm start                    # production server with the relay on :4173
 $ npm run relay                                 # the relay on its own (what Render runs)
 $ npm run check:relay -- https://codeverse-relay.onrender.com   # test a deployed relay end to end

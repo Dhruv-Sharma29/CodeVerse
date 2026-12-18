@@ -1,6 +1,6 @@
 # 07 — Testing
 
-**155 tests in `viewer/`, 5 in `analyzer/`, no external network calls.** Every suite runs in plain Node
+**156 tests in `viewer/`, 5 in `analyzer/`, no external network calls.** Every suite runs in plain Node
 (22.6+, native TypeScript stripping) or `pytest`. CI runs all of them, plus type-checking, lint and
 the production build, on every push and pull request.
 
@@ -16,6 +16,7 @@ $ cd ../analyzer && uv run pytest tests -q
 |---|---|---|
 | `career.test.mjs` | 4 | Mission rewards, restored records, unlocks, badges and squad links |
 | `combat.test.mjs` | 9 | Dashes, weapon patterns, warnings, boss phases and combos |
+| `xenofauna.test.mjs` | 1 | Five distinct alien shapes, valid geometry, glowing tissue, moving limbs and scale |
 | `airframe.test.mjs` | 2 | Valid triangles, centred wings and reuse of each hull’s geometry across pilots |
 | `orbitSim.test.mjs` | 15 | The game rules: a supernova never refilling itself, saucers and motherships being solid to the ship, shooting and aim assist, gravity grab and fling, gate placement and triggering, comet path and once-per-crossing bonus, supernova, ship-relative thrust, hull firepower, the mothership's capped damage, aliens not passing through planets, the ship never entering a held planet, dogfight damage from rival pilots, kill credit, the respawn shield, and ping labels, per-pilot caps and expiry |
 | `multiplayer.test.mjs` | 9 | Squad codes, friendly kill rejection and attack warnings. The relay: a hidden host hands the aliens to a visible pilot (and keeps them when every tab is hidden), the first pilot in hosts the aliens, only the host's snapshots are relayed, hits go to the host alone and the next pilot takes over when it leaves, a newer connection of the same pilot replaces the old one, waves are relayed, rooms are separate, names and colours are cleaned, invalid rooms are refused, leaving is broadcast, hulls fall back, the origin allow-list refuses other sites, dogfight state, kill announcements, emotes and pings are relayed and validated, and `/stats` counts sessions, company and hyperjumps without pilot data |
