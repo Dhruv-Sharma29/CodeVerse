@@ -88,16 +88,20 @@ export function bugTarget(sim: Sim, bug: Alien): Alien | null {
   return best;
 }
 
-export type HullId = "dart" | "wasp" | "titan";
+export type HullId = "dart" | "wasp" | "titan" | "kestrel" | "echo";
 export const HULLS: Record<HullId, { name: string; blurb: string; hp: number; acc: number; max: number; boost: number; fire: number; guns: 2 | 3; dmg: number; spread: number; trail: string }> = {
   dart: { name: "Dart", blurb: "Twin volley every third shot.", hp: 100, acc: 78, max: 46, boost: 74, fire: .13, guns: 2, dmg: 1, spread: 0, trail: "#74e2ff" },
   wasp: { name: "Wasp", blurb: "Light hull. Three-shot bursts.", hp: 70, acc: 102, max: 58, boost: 90, fire: .085, guns: 2, dmg: 1, spread: 0, trail: "#7dffb4" },
   titan: { name: "Titan", blurb: "Hold fire to focus the spread.", hp: 160, acc: 58, max: 38, boost: 60, fire: .3, guns: 3, dmg: 2, spread: .17, trail: "#ffb547" },
+  kestrel: { name: "Kestrel", blurb: "Fast paired cannons. Light hull.", hp: 80, acc: 97, max: 55, boost: 86, fire: .18, guns: 2, dmg: 1, spread: 0, trail: "#fff5dd" },
+  echo: { name: "Echo", blurb: "Wide pulse. Three light bolts.", hp: 125, acc: 68, max: 42, boost: 68, fire: .21, guns: 3, dmg: 1, spread: .28, trail: "#ff525e" },
 };
 export const isHull = (h: unknown): h is HullId => typeof h === "string" && Object.hasOwn(HULLS, h);
 
 /** Upgrades offered after each cleared wave: pick one of three. Each stacks up to `max` levels. */
 export const PERKS = {
+  magnet: { name: "Commit magnet", blurb: "35% more commit pickup range", max: 2 },
+  dash: { name: "Thruster reset", blurb: "Dash recharges 15% faster", max: 3 },
   rapid: { name: "Rapid fire", blurb: "15% less time between shots", max: 3 },
   beam: { name: "Tractor beam", blurb: "Grab from 25% farther, throw 20% harder", max: 3 },
   nova: { name: "Nova capacitor", blurb: "Supernova charges 30% faster", max: 3 },
@@ -107,7 +111,7 @@ export const PERKS = {
 export type PerkId = keyof typeof PERKS;
 /** Most hull plating can add; the relay's hull check allows for it. */
 export const PLATING_MAX = 1 + .2 * PERKS.hull.max;
-export const dashCooldown = (_sim: Sim) => DASH.cooldown;
+export const dashCooldown = (sim: Sim) => DASH.cooldown * .85 ** sim.perks.dash;
 export const maxHp = (sim: Sim) => HULLS[sim.ship.hull].hp * (1 + .2 * sim.perks.hull);
 const addCharge = (sim: Sim, n: number) => { sim.charge = Math.min(100, sim.charge + n * 1.3 ** sim.perks.nova); };
 /** Three different perks that still have levels left (fewer once most are maxed). */
@@ -207,7 +211,7 @@ export function createSim(universe: Universe) {
     killedBy: null as number | null,
     grab: null as null | { planet?: Planet; alien?: Alien },
     /** Perk levels; the three on offer (null when none); cleared waves whose upgrade is still unclaimed, oldest first (owed[0] is the one on offer). */
-    perks: { rapid: 0, beam: 0, nova: 0, hull: 0, engine: 0 } as Record<PerkId, number>,
+    perks: { magnet: 0, dash: 0, rapid: 0, beam: 0, nova: 0, hull: 0, engine: 0 } as Record<PerkId, number>,
     offer: null as PerkId[] | null, owed: [] as number[], offeredWave: 0,
     /** Highest wave any pilot in this universe has reached; your next wave catches up to it. */
     waveFloor: 0,
@@ -531,7 +535,7 @@ export function step(sim: Sim, input: Input, dt: number, ev: SimEvent[]) {
         if (angleDiff(lead, s.a) < .14) { fa = lead; break; }
       }
       const spread = hull.spread * (s.hull === "titan" ? Math.max(.4, 1 - .2 * (s.volley - 1)) : 1);
-      const paired = (s.hull === "dart" && s.volley % 3 === 0);
+      const paired = s.hull === "kestrel" || (s.hull === "dart" && s.volley % 3 === 0);
       const shots = hull.guns === 3 ? [-spread, 0, spread] : paired ? [0, 0] : [0];
       for (const [i, off] of shots.entries()) {
         const sa = fa + off, cx = Math.cos(sa), sz = Math.sin(sa);
@@ -553,7 +557,7 @@ export function step(sim: Sim, input: Input, dt: number, ev: SimEvent[]) {
       for (const sat of p.sats) {
         if (sat.done) continue;
         const sx = p.x + Math.cos(sat.a) * sat.r, sz2 = p.z + Math.sin(sat.a) * sat.r;
-        if (Math.hypot(s.x - sx, s.z - sz2) < 2.6) {
+        if (Math.hypot(s.x - sx, s.z - sz2) < 2.6 * 1.35 ** sim.perks.magnet) {
           sat.done = true; sim.score += 25; sim.commits++; addCharge(sim, 12);
           explode(sim, sx, sz2, "#ffcf6e", 18, 5); ev.push({ type: "commit", planet: p, commit: sat.c });
         }

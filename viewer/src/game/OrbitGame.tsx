@@ -16,6 +16,7 @@ import { KeySheet, LESSONS, SettingsPanel, Tutorial, type LessonId } from "./Tut
 import { PALETTES, QUALITY, actionFor, keyLabel, loadKeys, resolveQuality, type KeyMap, type Palette, type PaletteId, type QualitySetting } from "./settings";
 import "./game.css";
 import { Hangar, HangarDialog } from "./Hangar";
+import { advance, badges, hullLevel, level, readCareer, UNLOCKS, type Activity } from "./career";
 import { PAINTS } from "./airframe";
 
 /** The creator's GitHub profile, shown by the comet. */
@@ -85,8 +86,16 @@ interface BoardRow { id: number; name: string; color: string; hull: HullId; scor
 export default function OrbitGame({ onExit }: { onExit: () => void }) {
   const [phase, setPhase] = useState<"lobby" | "play">("lobby");
   const [name, setName] = useState(() => store.get("name", `Pilot-${Math.floor(Math.random() * 9000 + 1000)}`));
-  const [color, setColor] = useState(() => store.get<string>("color", PAINTS.Ice));
-  const [hull, setHull] = useState<HullId>(() => { const h = store.get("hull", "dart"); return isHull(h) ? h : "dart"; });
+  const [career, setCareer] = useState(() => readCareer(store.get("career", null)));
+  const careerRef = useRef(career), initialXP = useRef(career.xp);
+  const [saved, setSaved] = useState(() => {
+    try { return !!localStorage; } catch { return false; }
+  });
+  const [color, setColor] = useState(() => {
+    const paint = store.get<string>("color", PAINTS.Ice);
+    return UNLOCKS.some(u => "color" in u && u.color === paint && u.level > level(career.xp)) ? PAINTS.Ice : paint;
+  });
+  const [hull, setHull] = useState<HullId>(() => { const h = store.get("hull", "dart"); return isHull(h) && hullLevel(h) <= level(career.xp) ? h : "dart"; });
   const [universe, setUniverse] = useState<Universe | null>(null);
   const [busy, setBusy] = useState(false);
   const [lobbyError, setLobbyError] = useState("");
@@ -134,6 +143,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
   const [board, setBoard] = useState(false);
   const myId = useRef(-1);
   const today = useMemo(() => dailyChallenge(new Date()), []);
+  const dailyClaimed = useRef(false);
   const dailyBase = useRef<{ room: string; commits: number; kills: number } | null>(null);
   const [leaders, setLeaders] = useState<{ all: Leader[]; daily: Leader[] } | null>(null);
   const [dock, setDock] = useState<{ planet: Planet; readme: string | null; contributors: Contributor[] | null; error: string } | null>(null);
@@ -143,6 +153,23 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
     setToasts(t => [{ id, text, kind }, ...t].slice(0, 4));
     setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), 3800);
   }, []);
+  const earn = useCallback((activity: Activity) => {
+    const old = careerRef.current, next = advance(old, activity);
+    if (old === next) return;
+    careerRef.current = next; setCareer(next);
+    try { localStorage.setItem("orbit:career", JSON.stringify(next)); }
+    catch { setSaved(false); }
+    const rank = level(next.xp);
+    if (rank > level(old.xp)) {
+      const unlock = UNLOCKS.find(u => u.level === rank);
+      toast(`Level ${rank}${unlock ? " · " + unlock.name + " unlocked" : ""}`, "good");
+    }
+    if ("repo" in activity || next.kills === 50 || activity.type === "boss" || activity.type === "squad") {
+      const before = badges(old);
+      for (const [i, badge] of badges(next).entries()) if (badge.done && !before[i].done) toast("Achievement · " + badge.name, "good");
+    }
+    if ("repo" in activity && activity.type !== "commit") toast(`${activity.type === "discover" ? "Discovered" : activity.type === "dock" ? "Docked" : "Issue cleared"} · +${next.xp - old.xp} XP`, "good");
+  }, [toast]);
   const saveLessons = useCallback((next: LessonId[]) => { lessonsRef.current = next; store.set("tutorial", next); setLessons(next); }, []);
   const learn = useCallback((id: LessonId) => {
     if (lessonsRef.current.includes(id)) return;
@@ -154,6 +181,8 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
   /* ---- simulation events → UI, sound and network ---- */
   const handleEvents = useCallback((sim: Sim, events: SimEvent[]) => {
     for (const e of events) {
+      if (e.type === "kill") earn({ type: e.kind === "mothership" ? "boss" : "kill" });
+      if (e.type === "cleared") earn({ type: "wave" });
       if (e.type === "shot" || e.type === "fling" || e.type === "commit" || e.type === "nova" || e.type === "portal") learn(e.type);
       if (e.type === "shot") { sfx.shot(); net.current?.send({ t: "shot", x: e.x, z: e.z, a: e.a, d: HULLS[sim.ship.hull].dmg }); }
       else if (e.type === "dash") tone(220, .16, "triangle", .065, 4);
@@ -210,7 +239,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
         }).catch(err => { p.commits = []; toast(errorMessage(err), "bad"); });
       }
     }
-  }, [learn, pulse, toast]);
+  }, [earn, learn, pulse, toast]);
 
   const makeControl = useCallback((u: Universe, carry?: Sim): Control => {
     const sim = createSim(u);
@@ -365,11 +394,12 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
       let daily: Hud["daily"] = null;
       if (s.universe.room === today.room) {
         if (!dailyBase.current || dailyBase.current.room !== s.universe.room) dailyBase.current = { room: s.universe.room, commits: s.commits, kills: s.kills };
-        const doneToday = store.get(`daily:${today.day}`, false);
+        const doneToday = dailyClaimed.current || store.get(`daily:${today.day}`, false);
         const got = today.goal.kind === "commits" ? s.commits - dailyBase.current.commits : s.kills - dailyBase.current.kills;
-        if (!doneToday && got >= today.goal.n) { store.set(`daily:${today.day}`, true); s.score += DAILY_REWARD; sfx.wave(); toast(`Daily challenge complete! +${DAILY_REWARD}`, "good"); }
+        if (!doneToday && got >= today.goal.n) { dailyClaimed.current = true; store.set(`daily:${today.day}`, true); s.score += DAILY_REWARD; earn({ type: "daily" }); sfx.wave(); toast(`Daily challenge complete! +${DAILY_REWARD}`, "good"); }
         daily = { done: Math.min(today.goal.n, got), n: today.goal.n, text: today.goal.text, complete: doneToday || got >= today.goal.n };
       }
+      else dailyBase.current = null;
       // Low-hull warning: an alarm as the hull drops under 30%, then a soft beep every 2.5 s until repaired.
       const pct = s.ship.hp / maxHp(s) * 100, low = s.ship.dead <= 0 && pct < 30, now = performance.now();
       if (low && !lowHull.current.on) { lowHull.current = { on: true, at: now }; sfx.low(); }
@@ -380,7 +410,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
       drawRadar(radar.current, s, paletteRef.current);
     }, 100);
     return () => clearInterval(id);
-  }, [phase, learn, name, color]);
+  }, [phase, learn, name, color, earn, toast, today]);
 
   /* ---- keyboard + mouse (one held-key set feeds the sim input) ---- */
   const held = useRef(new Set<string>());
@@ -565,14 +595,14 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
     const s = c.sim, key = `best:${u.room}`, best = store.get(key, 0), newBest = s.score > best && s.score > 0;
     if (newBest) store.set(key, s.score);
     c.resting = true; undock(); setSheet(false); setSettings(false);
-    setRun({ bestCombo: s.bestCombo, room: u.room, where: u.title, score: s.score, best: Math.max(best, s.score), newBest, wave: s.bestWave, kills: s.kills, commits: s.commits,
+    setRun({ xp: careerRef.current.xp - initialXP.current, bestCombo: s.bestCombo, room: u.room, where: u.title, score: s.score, best: Math.max(best, s.score), newBest, wave: s.bestWave, kills: s.kills, commits: s.commits,
       wins: s.pvpKills, downs: s.deaths, cause: topCause(s), seconds: Math.round((performance.now() - runStart.current) / 1000) });
   }
   function keepFlying() { const c = ctl.current; if (c) c.resting = false; setRun(null); }
 
   /* ---- universes ---- */
   async function launch(destination: string) {
-    if (busy) return;
+    if (busy || level(career.xp) < hullLevel(hull)) return;
     ensureAudio();
     const callsign = name.replace(/[^\w .-]/g, "").trim().slice(0, 18) || "Pilot";
     setName(callsign); store.set("name", callsign); store.set("color", color); store.set("hull", hull);
@@ -646,7 +676,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
     {sheet && <KeySheet touch={touch} keys={keys} music={music} onMusic={() => setMusic(v => !v)} onClose={() => setSheet(false)} onReplay={() => { saveLessons([]); setSheet(false); }} />}
     {sheet && phase === "lobby" && iosBrowser && <p className="hangar-ios">For full screen, use Share → Add to Home Screen, then open Orbit there.</p>}
   </>;
-  const lobby = phase === "lobby" && <Hangar name={name} hull={hull} color={color} target={target}
+  const lobby = phase === "lobby" && <Hangar career={career} saved={saved} name={name} hull={hull} color={color} target={target}
     setName={setName} setHull={setHull} setColor={setColor}
     select={next => { setTarget(next); setLobbyError(""); history.replaceState(null, "", invitePath(next === "trending" ? next : "u:" + next)); }}
     launch={launch} busy={busy} error={lobbyError} status={status} rooms={rooms}
@@ -679,7 +709,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
 
     <header className="orbit-top">
       <div className="orbit-where">
-        <span className="orbit-eyebrow">{universe?.room === "trending" ? "TRENDING HUB" : "UNIVERSE"}</span>
+        <span className="orbit-eyebrow">WAVE {hud?.wave || 1} · LV {level(career.xp)}</span>
         <strong>{universe?.title}</strong>
         <span className="orbit-sub">{universe?.subtitle}</span>
         <span className={`orbit-net ${status}`}>{status === "online" ? `${peers.length + 1} pilot${peers.length ? "s" : ""} here` : status === "waking" ? "Waking multiplayer server (up to a minute)…" : status === "connecting" ? "Connecting…" : "Solo: multiplayer server offline"}{bots.length ? ` · ${bots.length} bots` : ""}</span>
@@ -944,7 +974,7 @@ function drawRadar(cv: HTMLCanvasElement | null, sim: Sim, pal: Palette) {
   g.save(); g.translate(R, R); g.rotate(s.a); g.fillStyle = "#ffffff"; g.beginPath(); g.moveTo(6, 0); g.lineTo(-4, -4); g.lineTo(-4, 4); g.fill(); g.restore();
 }
 
-interface RunSummary { bestCombo: number; room: string; where: string; score: number; best: number; newBest: boolean; wave: number; kills: number; commits: number; wins: number; downs: number; cause: Cause | null; seconds: number }
+interface RunSummary { xp: number; bestCombo: number; room: string; where: string; score: number; best: number; newBest: boolean; wave: number; kills: number; commits: number; wins: number; downs: number; cause: Cause | null; seconds: number }
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 
 /** End of run: what you did, and a link to bring a friend into the same universe. */
@@ -971,7 +1001,7 @@ function RunCard({ run, onKeep, onLeave, toast }: { run: RunSummary; onKeep: () 
     ? () => navigator.share({ title: "CodeVerse Orbit", text, url }).catch(() => { /* closed the share sheet */ }) : null;
   const stats: [string, string][] = [
     ["Best wave", String(run.wave || "–")], ["Aliens down", run.kills.toLocaleString()], ["Commits", String(run.commits)],
-    ["Best combo", String(run.bestCombo)], ["Dogfight wins", String(run.wins)], ["Times downed", String(run.downs)], ["Flown", clock(run.seconds)],
+    ["XP earned", "+" + run.xp], ["Best combo", String(run.bestCombo)], ["Dogfight wins", String(run.wins)], ["Times downed", String(run.downs)], ["Flown", clock(run.seconds)],
   ];
   return <div className="orbit-modal orbit-run" role="dialog" aria-modal="true" aria-labelledby="orbit-run-title">
     <div className="orbit-modal-card">

@@ -37,8 +37,9 @@ function makeHull(hull: HullId) {
     }
   }
 
-  const heavy = hull === "titan", fast = hull === "wasp";
-  const nose = heavy ? 1.55 : fast ? 3.18 : 2.85;
+  const echo = hull === "echo", kestrel = hull === "kestrel";
+  const heavy = hull === "titan" || echo, fast = hull === "wasp" || kestrel;
+  const nose = echo ? 2.4 : heavy ? 1.55 : fast ? 3.18 : 2.85;
   const width = heavy ? .87 : fast ? .45 : .62;
   // Keel, dorsal armour, racing stripe and recessed glass canopy.
   panel(carbon, [-2,0,0,.26,width], [0,0,0,.42,width], [nose,-.14,0,.075,heavy ? .43 : .08]);
@@ -49,10 +50,18 @@ function makeHull(hull: HullId) {
   panel("#4088bd", [-.16,.935,0,.01,.17], [.44,.808,0,.01,.148], [.97,.536,0,.005,.07]);
   if (heavy) panel(steel, [1.3,-.1,0,.16,.18], [2.65,-.1,0,.13,.16]);
 
-  const engine = heavy ? 1.18 : fast ? .55 : .83;
+  const engine = heavy ? 1.18 : kestrel ? .86 : fast ? .55 : .83;
   for (const side of [-1,1]) {
     const z = side * engine, tip = side * (heavy ? 2.35 : fast ? 1.86 : 2.65);
     const wing = fast ? 1.1 : -1.86;
+    if (kestrel) {
+      panel(steel, [-2.52,.17,2.42*side,.08,.14], [-1.55,.12,1.62*side,.16,.71], [.4,.1,z,.08,.25]);
+      panel(paint, [-2.58,.24,2.44*side,.03,.1], [-1.42,.28,1.61*side,.04,.18], [.28,.2,z,.025,.11]);
+    }
+    if (echo) {
+      panel(carbon, [-1.38,.26,tip,.13,.34], [.24,.24,tip,.22,.46], [1.75,.06,tip,.05,.12]);
+      panel(paint, [-1.22,.395,tip,.06,.14], [.24,.49,tip,.05,.14], [1.74,.12,tip,.03,.07]);
+    }
     // Swept wing with a dark trailing edge and a bright outboard cap.
     panel(carbon, [-1.65,0,z,.14,.45], [wing,.09,tip,.07,.14]);
     if (heavy) {

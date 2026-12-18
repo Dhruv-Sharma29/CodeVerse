@@ -27,7 +27,7 @@ test('clearing a wave offers three different perks once; picking one applies it'
 
 test('maxed perks are never offered, and rapid fire shortens the gun cooldown', () => {
   const sim = createSim(universe);
-  Object.assign(sim.perks, { rapid: 3, beam: 3, nova: 3 });
+  Object.assign(sim.perks, { rapid: 3, beam: 3, nova: 3, dash: 3, magnet: 2 });
   for (let i = 0; i < 20; i++) assert.deepEqual(offerPerks(sim).sort(), ['engine', 'hull']);
   sim.perks.rapid = 2;
   step(sim, { ...emptyInput(), fire: true, aim: { x: 50, z: 0 } }, 1 / 60, []);
@@ -45,4 +45,17 @@ test('unclaimed upgrades stack up and are offered oldest first', () => {
   choosePerk(sim, sim.offer[0]); choosePerk(sim, sim.offer[0]);
   assert.deepEqual(sim.owed, []);
   assert.equal(sim.offer, null);
+});
+
+test('thruster reset shortens the dash cooldown and magnet extends commit pickup', () => {
+  for (const rank of [0, 1]) {
+    const sim = createSim(universe), p = sim.planets[0];
+    sim.perks.dash = sim.perks.magnet = rank;
+    Object.assign(p, { x: 100, z: 100, mode: 'remote', modeT: 0, sats: [{ a: 0, r: 12, c: {}, done: false }] });
+    Object.assign(sim.ship, { x: 115, z: 100 });
+    step(sim, emptyInput(), 1 / 60, []);
+    assert.equal(sim.commits, rank);
+    step(sim, { ...emptyInput(), dash: true }, 1 / 60, []);
+    assert.equal(sim.ship.dashCool, 3 * .85 ** rank);
+  }
 });

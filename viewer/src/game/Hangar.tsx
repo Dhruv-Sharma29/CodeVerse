@@ -5,6 +5,8 @@ import { ShipPreview } from "./GameScene";
 import { HULLS, type HullId } from "./sim";
 import type { Leader, NetStatus } from "./net";
 import type { dailyChallenge } from "./events";
+import { hullLevel, level, UNLOCKS, type Career } from "./career";
+import { PilotRecord } from "./FlightDeck";
 import "./hangar.css";
 
 const ships = Object.keys(HULLS) as HullId[];
@@ -55,17 +57,20 @@ interface HangarProps {
   busy: boolean; error: string; status: NetStatus; rooms: { room: string; count: number }[];
   today: ReturnType<typeof dailyChallenge>; complete: boolean;
   leaders: { all: Leader[]; daily: Leader[] } | null;
+  career: Career; saved: boolean;
   settings: () => void; controls: () => void;
 }
 
 export function Hangar({ name, color, hull, target, setName, setColor, setHull, select, launch, busy, error,
-  status, rooms, today, complete, leaders, settings, controls }: HangarProps) {
-  const [panel, setPanel] = useState<"Leaderboard" | "Destination" | null>(null);
+  status, rooms, today, complete, leaders, settings, controls, career, saved }: HangarProps) {
+  const [panel, setPanel] = useState<"Leaderboard" | "Destination" | "Pilot record" | null>(null);
   const [handle, setHandle] = useState("");
   const [invalid, setInvalid] = useState("");
   const pilots = rooms.reduce((n, r) => n + r.count, 0);
   const ship = HULLS[hull];
+  const rank = level(career.xp), locked = hullLevel(hull) > rank;
   const paints = Object.entries(PAINTS);
+  for (const u of UNLOCKS) if ("color" in u && rank >= u.level) paints.push([u.name, u.color]);
   const cycle = (by: number) => setHull(ships[(ships.indexOf(hull) + ships.length + by) % ships.length]);
   const choose = (next: string) => { select(next); setPanel(null); setInvalid(""); setHandle(""); };
   const list = (rows: Leader[]) => rows.length
@@ -84,6 +89,7 @@ export function Hangar({ name, color, hull, target, setName, setColor, setHull, 
         </div>
         <span className={'hangar-net ' + status} role="status">{status === "online" ? pilots ? `${pilots} pilot${pilots === 1 ? "" : "s"} flying` : "Online"
           : status === "offline" ? "Solo mode" : status === "waking" ? "Waking server" : "Connecting"}</span>
+        <button className="hangar-rank" disabled={busy} onClick={() => setPanel("Pilot record")} aria-label="Pilot record" title="Pilot record"><Icon name="pilot" />Lv {rank}</button>
         <button disabled={busy} onClick={() => setPanel("Leaderboard")} aria-label="Leaderboard"><Icon name="trophy" /><span>Leaderboard</span></button>
         <button disabled={busy} onClick={settings} aria-label="Settings"><Icon name="settings" /><span>Settings</span></button>
       </header>
@@ -92,7 +98,7 @@ export function Hangar({ name, color, hull, target, setName, setColor, setHull, 
         <Wordmark />
         <p>Fly through GitHub, together.</p>
       </section>
-      <form className="hangar-form" onSubmit={e => { e.preventDefault(); launch(target); }}>
+      <form className="hangar-form" onSubmit={e => { e.preventDefault(); if (!locked) launch(target); }}>
         <fieldset disabled={busy}>
           <label htmlFor="callsign">Callsign</label>
           <div className="hangar-field"><Icon name="pilot" />
@@ -103,7 +109,7 @@ export function Hangar({ name, color, hull, target, setName, setColor, setHull, 
           <button type="button" id="destination" className="hangar-field" onClick={() => setPanel("Destination")}>
             <Icon name="planet" /><span>{target === "trending" ? "Trending hub" : '@' + target}</span><Icon name="down" />
           </button>
-          <button type="submit" className="hangar-go">{busy ? "Loading…" : "Launch"}<Icon name="launch" /></button>
+          <button type="submit" className="hangar-go" disabled={locked}>{busy ? "Loading…" : locked ? `Unlocks at level ${hullLevel(hull)}` : "Launch"}{!locked && <Icon name="launch" />}</button>
           {error && <p role="alert" className="orbit-error">{error}</p>}
         </fieldset>
       </form>
@@ -127,7 +133,7 @@ export function Hangar({ name, color, hull, target, setName, setColor, setHull, 
       </section>
 
       <footer className="hangar-foot">
-        <button className="hangar-daily" disabled={busy || complete} onClick={() => launch(today.login)}>
+        <button className="hangar-daily" disabled={busy || complete || locked} onClick={() => launch(today.login)}>
           <Icon name="target" /><span><b>{complete ? "Daily complete" : "Daily challenge"}</b>{today.goal.text} in {today.login}’s universe</span>
           {!complete && <Icon name="right" />}
         </button>
@@ -137,7 +143,8 @@ export function Hangar({ name, color, hull, target, setName, setColor, setHull, 
     </div>
 
     {panel && <HangarDialog title={panel} close={() => { setPanel(null); setInvalid(""); }}>
-      {panel === "Leaderboard" ? leaders ? <section className="orbit-leaders">
+      {panel === "Pilot record" ? <PilotRecord career={career} saved={saved} />
+      : panel === "Leaderboard" ? leaders ? <section className="orbit-leaders">
         <div><h2>All-time best</h2>{list(leaders.all)}</div>
         <div><h2>Today · {today.login}</h2>{list(leaders.daily)}</div>
       </section> : <p>{status === "online" ? "Scores are unavailable right now." : "Connect to multiplayer to see scores."}</p>

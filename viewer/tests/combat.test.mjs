@@ -76,6 +76,10 @@ test('sustained fire gives Dart twin volleys, Wasp groups of three and Titan a t
     } else if (hull === 'wasp') {
       assert.ok(sim.ship.fireCool > delay);
       assert.ok(Math.abs(delay * 2 + sim.ship.fireCool - 3 * HULLS.wasp.fire) < .00001);
+    } else if (hull === 'kestrel') {
+      assert.deepEqual([a.length, b.length, c.length], [2, 2, 2]);
+    } else if (hull === 'echo') {
+      assert.equal(a.length, 3); assert.equal(c[2].a, a[2].a);
     } else {
       assert.ok(a[2].a > b[2].a && b[2].a > c[2].a);
       tick(sim); assert.equal(fire()[2].a, a[2].a);

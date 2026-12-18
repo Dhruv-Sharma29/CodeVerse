@@ -7,7 +7,7 @@ import { createBoard, dayOf } from './board.mjs';
 
 export const PLAY_PATH = '/api/play';
 export const BOARD_PATH = '/board';
-const HULL_HP = { dart: 100, wasp: 70, titan: 160 }; // matches HULLS in src/game/sim.ts
+const HULL_HP = { dart: 100, wasp: 70, titan: 160, kestrel: 80, echo: 125 }; // matches HULLS in src/game/sim.ts
 const PLATING_MAX = 1.6; // hull plating perk at its top level; matches PLATING_MAX in src/game/sim.ts
 /**
  * Server checks on self-reported state, so the leaderboards can't simply be typed in. Score may grow
@@ -17,7 +17,7 @@ const PLATING_MAX = 1.6; // hull plating perk at its top level; matches PLATING_
  * ponytail: limits are estimates from the score table; tune them with the `flagged` count in /stats.
  */
 export const CHECK = { rate: 80, burst: 4000, speed: 130 };
-const HULLS = new Set(['dart', 'wasp', 'titan']);
+const HULLS = new Set(Object.keys(HULL_HP));
 const EMOTE_COUNT = 6; // matches EMOTES in src/game/sim.ts
 const ROOM = /^(?:trending|u:[a-z\d](?:[a-z\d-]{0,37}[a-z\d])?)$/;
 const MAX_PER_ROOM = 24;
