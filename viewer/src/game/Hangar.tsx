@@ -71,7 +71,8 @@ export function Hangar({ name, color, hull, target, setName, setColor, setHull, 
   const list = (rows: Leader[]) => rows.length
     ? <ol>{rows.slice(0, 5).map(r => <li key={r.name} className={r.name === name ? "me" : ""}><span>{r.name}</span><b>{r.score.toLocaleString()}</b></li>)}</ol>
     : <p>No scores yet</p>;
-  const bolts = ship.guns === 3 ? 3 : 1;
+  // Dart fires four bolts per three volleys, Wasp one per pulse, Titan all three guns.
+  const bolts = hull === "dart" ? 4 / 3 : hull === "wasp" ? 1 : ship.guns;
   const stats = { Speed: ship.max / 58, Armour: ship.hp / 160, Firepower: bolts * ship.dmg / ship.fire / 20 };
   return <main className="orbit-lobby">
     <div className="hangar-layout">

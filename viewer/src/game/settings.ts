@@ -3,13 +3,13 @@
 /** Rebindable keyboard actions and their default keys (KeyboardEvent.key, lower case). */
 export const DEFAULT_KEYS = {
   up: "w", down: "s", left: "a", right: "d", fire: " ", grab: "e", boost: "shift",
-  nova: "q", ping: "p", dock: "enter", board: "tab", controls: "h", fullscreen: "f", music: "m",
+  dash: "x", nova: "q", ping: "p", dock: "enter", board: "tab", controls: "h", fullscreen: "f", music: "m",
 };
 export type Action = keyof typeof DEFAULT_KEYS;
 export type KeyMap = Record<Action, string>;
 export const ACTION_LABELS: Record<Action, string> = {
   up: "Thrust", down: "Reverse", left: "Strafe left", right: "Strafe right", fire: "Fire", grab: "Gravity beam", boost: "Boost",
-  nova: "Supernova", ping: "Ping", dock: "Dock / undock", board: "Pilots board", controls: "Controls", fullscreen: "Full screen", music: "Music",
+  dash: "Dash", nova: "Supernova", ping: "Ping", dock: "Dock / undock", board: "Pilots board", controls: "Controls", fullscreen: "Full screen", music: "Music",
 };
 /** Always-on keys that can't be rebound: arrows (second set for flying), emotes (1-6), perk picks (7-9), Escape. */
 export const RESERVED = new Set(["arrowup", "arrowdown", "arrowleft", "arrowright", "1", "2", "3", "4", "5", "6", "7", "8", "9", "escape"]);
@@ -35,6 +35,11 @@ export function loadKeys(saved: unknown): KeyMap {
   if (saved && typeof saved === "object") for (const a of Object.keys(out) as Action[]) {
     const v = (saved as Record<string, unknown>)[a];
     if (typeof v === "string" && v && !RESERVED.has(v)) out[a] = v;
+  }
+  // Preserve pre-dash remaps, including pilots who already used X.
+  if (saved && typeof saved === "object" && !("dash" in saved)) {
+    const used = new Set(Object.entries(out).filter(([key]) => key !== "dash").map(([, value]) => value));
+    out.dash = ["x", "c", "v", "b", ...Object.values(DEFAULT_KEYS)].find(k => !used.has(k)) ?? "x";
   }
   return new Set(Object.values(out)).size === Object.keys(out).length ? out : { ...DEFAULT_KEYS };
 }

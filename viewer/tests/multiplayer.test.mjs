@@ -135,8 +135,9 @@ test('the first pilot in hosts the aliens; only the host may send them; hits go 
   c.send({ t: 'join', room: 'trending', name: 'Sam' }); const wc = await c.next('welcome');
   assert.equal(wb.host, wa.id); assert.equal(wc.host, wa.id);
   b.send({ t: 'aliens', w: 9, a: [1, 0, 0, 0, 0, 0, 3, 3, 0], b: [], d: [] });       // not the host: dropped
-  a.send({ t: 'aliens', w: 3, a: [7, 0, 1.25, 2, 0, 0, 3, 3, 0, 8, 1], b: [0, 0, 1, 1, 2], d: [] });
+  a.send({ t: 'aliens', w: 3, wind: [7, 0, 1571, 450, 8], a: [7, 0, 1.25, 2, 0, 0, 3, 3, 0, 8, 1], b: [0, 0, 1, 1, 2], d: [] });
   const snap = await b.next('aliens');
+  assert.deepEqual(snap.wind, [7, 0, 1571, 450]);
   assert.equal(snap.w, 3); assert.deepEqual(snap.a, [7, 0, 1.25, 2, 0, 0, 3, 3, 0]); // partial entry trimmed
   b.send({ t: 'ahit', h: [7, 1] });
   assert.deepEqual(await a.next('ahit'), { t: 'ahit', id: wb.id, h: [7, 1] });

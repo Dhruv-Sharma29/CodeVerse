@@ -8,7 +8,7 @@ import { BOUNTY, DAILY_REWARD, STORM, bountyHolder, dailyChallenge } from "./eve
 import { GameScene, type Control, type Peer } from "./GameScene";
 import { BOT_KILL, clearBots, spawnBots, stepBots } from "./bots";
 import { boardUrl, connectNet, type Leader, type NetMessage, type NetStatus } from "./net";
-import { EMOTES, HULLS, PERKS, PING, PVP, SPAWN, addPing, applyHits, choosePerk, queueSnap, topCause, type Cause, hosting, isGuest, setHost, takeSnap, type AlienSnap, maxHp, type PerkId, createSim, isHull, type HullId, emptyInput, explode, leavePortal, remoteGrab, step, type Planet, type Sim, type SimEvent, type Universe } from "./sim";
+import { COMBO, dashCooldown, PATTERNS, bossPhase, EMOTES, HULLS, PERKS, PING, PVP, SPAWN, addPing, applyHits, choosePerk, queueSnap, topCause, type Cause, hosting, isGuest, setHost, takeSnap, type AlienSnap, maxHp, type PerkId, createSim, isHull, type HullId, emptyInput, explode, leavePortal, remoteGrab, step, type Planet, type Sim, type SimEvent, type Universe } from "./sim";
 import { loadUniverse, ownerOf } from "./universe";
 import { invitePath, inviteTarget } from "./invite";
 import { screenTilt, tiltToMove, type Tilt } from "./tilt";
@@ -79,7 +79,7 @@ const sfx = {
 };
 
 interface Toast { id: number; text: string; kind: "" | "good" | "bad" | "commit" }
-interface Hud { offer: PerkId[] | null; owed: number[]; perks: Record<PerkId, number>; score: number; hp: number; charge: number; wave: number; aliens: number; kills: number; dead: boolean; near: Planet | null; grabbing: boolean; comet: boolean; gate: { a: number; d: number }; boss: { hp: number; max: number } | null; board: BoardRow[]; holding: null | "holding" | "contested"; bounty: number | null; storm: string; meteors: number; daily: { done: number; n: number; text: string; complete: boolean } | null }
+interface Hud { dash: number; combo: number; comboLeft: number; offer: PerkId[] | null; owed: number[]; perks: Record<PerkId, number>; score: number; hp: number; charge: number; wave: number; aliens: number; kills: number; dead: boolean; near: Planet | null; grabbing: boolean; comet: boolean; gate: { a: number; d: number }; boss: { hp: number; max: number; phase: number; charging: boolean } | null; board: BoardRow[]; holding: null | "holding" | "contested"; bounty: number | null; storm: string; meteors: number; daily: { done: number; n: number; text: string; complete: boolean } | null }
 interface BoardRow { id: number; name: string; color: string; hull: HullId; score: number; kills: number; me: boolean }
 
 export default function OrbitGame({ onExit }: { onExit: () => void }) {
@@ -156,6 +156,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
     for (const e of events) {
       if (e.type === "shot" || e.type === "fling" || e.type === "commit" || e.type === "nova" || e.type === "portal") learn(e.type);
       if (e.type === "shot") { sfx.shot(); net.current?.send({ t: "shot", x: e.x, z: e.z, a: e.a, d: HULLS[sim.ship.hull].dmg }); }
+      else if (e.type === "dash") tone(220, .16, "triangle", .065, 4);
       else if (e.type === "botDown") { sfx.kill(); toast(`You shot down ${e.name} (bot) +${BOT_KILL}`, "good"); }
       else if (e.type === "pvpHit") { tone(1900, .05, "square", .03, .6); tone(2600, .03, "sine", .02); }
       else if (e.type === "kill") { sfx.kill(); if (e.kind === "mothership") toast(`Mothership destroyed! +${e.points}`, "good"); }
@@ -214,14 +215,14 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
   const makeControl = useCallback((u: Universe, carry?: Sim): Control => {
     const sim = createSim(u);
     sim.ship.hull = hull; sim.ship.hp = HULLS[hull].hp;
-    if (carry) Object.assign(sim, { score: carry.score, kills: carry.kills, charge: carry.charge, commits: carry.commits, deaths: carry.deaths, perks: { ...carry.perks }, offer: carry.offer, owed: [...carry.owed], downs: { ...carry.downs }, bestWave: carry.bestWave });
+    if (carry) Object.assign(sim, { bestCombo: carry.bestCombo, score: carry.score, kills: carry.kills, charge: carry.charge, commits: carry.commits, deaths: carry.deaths, perks: { ...carry.perks }, offer: carry.offer, owed: [...carry.owed], downs: { ...carry.downs }, bestWave: carry.bestWave });
     const events: SimEvent[] = [];
     const c: Control = {
       sim, input: emptyInput(), zoom: ctl.current?.zoom ?? 1, warp: 0, color, reduceMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
       pointer: { x: 0, y: 0, mouse: false },
       onStep: dt => {
-        if (c.jumping) { c.input.nova = false; return; } // frozen while riding the hyperjump tunnel
-        if (c.docked || c.resting) { c.input.fire = c.input.grab = c.input.boost = c.input.nova = false; c.input.move = { x: 0, z: 0 }; } // docked or reading the run card: no bullets, no nova
+        if (c.jumping) { c.input.dash = c.input.nova = false; return; } // frozen while riding the hyperjump tunnel
+        if (c.docked || c.resting) { c.input.fire = c.input.grab = c.input.boost = c.input.dash = c.input.nova = false; c.input.move = { x: 0, z: 0 }; } // docked or reading the run card: no bullets, no nova
         if (c.resting) c.sim.ship.inv = Math.max(c.sim.ship.inv, .4);
         events.length = 0;
         step(c.sim, c.input, dt, events);
@@ -237,7 +238,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
           Object.assign(s, { x: from.x + (p.x + Math.cos(a) * r - from.x) * e, z: from.z + (p.z + Math.sin(a) * r - from.z) * e, vx: 0, vz: 0, inv: Math.max(s.inv, .4), a: from.a + turn * e });
         }
         if (events.length) handleEvents(c.sim, events);
-        c.input.nova = false;
+        c.input.dash = c.input.nova = false;
       },
     };
     if (touch) c.input.autoAim = true;
@@ -374,7 +375,8 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
       if (low && !lowHull.current.on) { lowHull.current = { on: true, at: now }; sfx.low(); }
       else if (low && now - lowHull.current.at > 2500) { lowHull.current.at = now; sfx.lowPulse(); }
       else if (!low) lowHull.current.on = false;
-      setHud({ board: rows, holding: s.holding, bounty: s.bountyId, storm: s.stormPhase, meteors: s.meteors.length, daily, boss: boss ? { hp: boss.hp, max: boss.max } : null, offer: s.offer, owed: [...s.owed], perks: { ...s.perks }, score: s.score, hp: s.ship.hp / maxHp(s) * 100, charge: s.charge, wave: s.wave, aliens: s.aliens.length, kills: s.kills, dead: s.ship.dead > 0, near: s.near, grabbing: !!s.grab, comet: s.nearComet, gate: { a: Math.atan2(s.portal.z - s.ship.z, s.portal.x - s.ship.x), d: Math.hypot(s.portal.x - s.ship.x, s.portal.z - s.ship.z) } });
+      setHud({ dash: s.ship.dashCool, combo: s.combo, comboLeft: Math.max(0, s.comboUntil - s.t),
+        board: rows, holding: s.holding, bounty: s.bountyId, storm: s.stormPhase, meteors: s.meteors.length, daily, boss: boss ? { hp: boss.hp, max: boss.max, phase: boss.windup?.phase ?? bossPhase(boss), charging: !!boss.windup } : null, offer: s.offer, owed: [...s.owed], perks: { ...s.perks }, score: s.score, hp: s.ship.hp / maxHp(s) * 100, charge: s.charge, wave: s.wave, aliens: s.aliens.length, kills: s.kills, dead: s.ship.dead > 0, near: s.near, grabbing: !!s.grab, comet: s.nearComet, gate: { a: Math.atan2(s.portal.z - s.ship.z, s.portal.x - s.ship.x), d: Math.hypot(s.portal.x - s.ship.x, s.portal.z - s.ship.z) } });
       drawRadar(radar.current, s, paletteRef.current);
     }, 100);
     return () => clearInterval(id);
@@ -398,6 +400,11 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
       ensureAudio();
       if (e.target instanceof HTMLInputElement || jumpOpen) return;
       const k = e.key.toLowerCase(), b = keysRef.current, act = actionFor(b, k);
+      if (act === "dash" && ctl.current) {
+        e.preventDefault();
+        if (!e.repeat) ctl.current.input.dash = true;
+        return;
+      }
       if (act === "nova" && ctl.current) ctl.current.input.nova = true;
       if (act === "ping" && !e.repeat) { ping(); return; }
       if (act === "fullscreen" && !e.repeat && canFullscreen) { void toggleFullscreen(); return; }
@@ -448,10 +455,11 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
       const st = readPad(pad);
       if (st.active) inUse = true;
       if (!inUse) return;
-      const s = c.sim.ship, edge = (k: "nova" | "ping" | "dock" | "board") => st[k] && !prev?.[k];
+      const s = c.sim.ship, edge = (k: "dash" | "nova" | "ping" | "dock" | "board") => st[k] && !prev?.[k];
       c.input.move = st.move; c.input.relative = false; c.input.boost = st.boost; c.input.fire = st.fire; c.input.grab = st.grab;
       if (st.aim) { c.pointer.mouse = false; c.input.autoAim = false; c.input.aim = { x: s.x + st.aim.x * 30, z: s.z + st.aim.z * 30 }; }
       else { c.input.aim = null; c.input.autoAim = true; } // centred right stick: aim assist picks targets
+      if (edge("dash")) c.input.dash = true;
       if (edge("nova")) c.input.nova = true;
       if (edge("ping")) ping();
       if (edge("dock")) { if (c.docked) undock(); else if (c.sim.near) dockAt(c.sim.near); }
@@ -557,7 +565,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
     const s = c.sim, key = `best:${u.room}`, best = store.get(key, 0), newBest = s.score > best && s.score > 0;
     if (newBest) store.set(key, s.score);
     c.resting = true; undock(); setSheet(false); setSettings(false);
-    setRun({ room: u.room, where: u.title, score: s.score, best: Math.max(best, s.score), newBest, wave: s.bestWave, kills: s.kills, commits: s.commits,
+    setRun({ bestCombo: s.bestCombo, room: u.room, where: u.title, score: s.score, best: Math.max(best, s.score), newBest, wave: s.bestWave, kills: s.kills, commits: s.commits,
       wins: s.pvpKills, downs: s.deaths, cause: topCause(s), seconds: Math.round((performance.now() - runStart.current) / 1000) });
   }
   function keepFlying() { const c = ctl.current; if (c) c.resting = false; setRun(null); }
@@ -696,8 +704,18 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
       </button>)}
     </section>}
 
-    {hud && <section className="orbit-hud" aria-label="Ship status">
-      <div className="orbit-score" key={hud.score}>{hud.score.toLocaleString()}</div>
+    {hud && c && <section className="orbit-hud" aria-label="Ship status">
+      <div className="orbit-readout">
+        <div className="orbit-score" key={hud.score}>{hud.score.toLocaleString()}</div>
+        {!touch && <div className={`orbit-dash ${hud.dash ? "" : "ready"}`}>
+          <span>{keyLabel(keys.dash)} · DASH {hud.dash > 0 && `${hud.dash.toFixed(1)}s`}</span>
+          <i style={{ width: (1 - hud.dash / dashCooldown(c.sim)) * 100 + "%" }} />
+        </div>}
+      </div>
+      {hud.combo >= 2 && <div className="orbit-combo" aria-label={`${hud.combo} kill combo`}>
+        <strong>{hud.combo} KILL COMBO</strong> +{Math.min(COMBO.cap, (hud.combo - 1) * COMBO.step)}
+        <i style={{ width: hud.comboLeft / COMBO.window * 100 + "%" }} />
+      </div>}
       <div className={`orbit-bar hull ${hud.hp < 30 ? "low" : ""}`} aria-label={`Hull ${Math.round(hud.hp)} percent`}>
         <span>HULL</span><b>{Math.max(0, Math.round(hud.hp))}%</b>
         <div><i className="lag" style={{ width: `${hud.hp}%` }} /><i style={{ width: `${hud.hp}%` }} /></div>
@@ -722,7 +740,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
       {hud.daily && <span className={hud.daily.complete ? "good" : ""}>{hud.daily.text}: {hud.daily.done}/{hud.daily.n}{hud.daily.complete ? " ✓" : ""}</span>}
     </div>}
     {hud?.boss && <div className="orbit-boss" role="status" aria-label={`Mothership ${Math.round(hud.boss.hp / hud.boss.max * 100)} percent`}>
-      <span>MOTHERSHIP</span><div><i style={{ width: `${hud.boss.hp / hud.boss.max * 100}%` }} /></div>
+      <span>MOTHERSHIP · P{hud.boss.phase} · {PATTERNS[hud.boss.phase].name.toUpperCase()}{hud.boss.charging && " !"}</span><div><i style={{ width: `${hud.boss.hp / hud.boss.max * 100}%` }} /></div>
     </div>}
 
     {log.length > 0 && <details className="orbit-log">
@@ -800,7 +818,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
 
     {warping && <div className="orbit-warp" aria-hidden="true" />}
 
-    {touch && c && <TouchControls ctl={c} onPing={ping} toast={toast} />}
+    {touch && c && <TouchControls onDash={() => { c.input.dash = true; }} dash={hud?.dash ?? 0} ctl={c} onPing={ping} toast={toast} />}
 
     {board && hud && <aside className="orbit-board" aria-label="Pilots in this universe">
       <div className="orbit-tut-head"><span className="orbit-eyebrow">PILOTS · {hud.board.length}</span><button type="button" className="orbit-link" onClick={() => setBoard(false)}>Close</button></div>
@@ -820,7 +838,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
 
 type OrientationCtor = typeof DeviceOrientationEvent & { requestPermission?: () => Promise<"granted" | "denied"> };
 
-function TouchControls({ ctl, onPing, toast }: { ctl: Control; onPing: () => void; toast: (t: string, k?: Toast["kind"]) => void }) {
+function TouchControls({ ctl, onPing, toast, dash, onDash }: { onDash: () => void; dash: number; ctl: Control; onPing: () => void; toast: (t: string, k?: Toast["kind"]) => void }) {
   const knob = useRef<HTMLSpanElement>(null), origin = useRef<{ x: number; y: number; id: number } | null>(null);
   const [tilt, setTilt] = useState(() => store.get("tilt", false));
   const rest = useRef<Tilt | null>(null);
@@ -881,6 +899,9 @@ function TouchControls({ ctl, onPing, toast }: { ctl: Control; onPing: () => voi
       <button className="nova" onPointerDown={() => { ctl.input.nova = true; }}>NOVA</button>
       <button className="boost" {...hold("boost")}>BOOST</button>
       <button className="grab" {...hold("grab")}>GRAB</button>
+      <button className="dash" aria-label="Dash" disabled={dash > 0} onPointerDown={onDash}>
+        {dash > 0 ? `${dash.toFixed(1)}s` : "DASH"}
+      </button>
       <button className="fire" {...hold("fire")}>FIRE</button>
     </div>
   </>;
@@ -923,7 +944,7 @@ function drawRadar(cv: HTMLCanvasElement | null, sim: Sim, pal: Palette) {
   g.save(); g.translate(R, R); g.rotate(s.a); g.fillStyle = "#ffffff"; g.beginPath(); g.moveTo(6, 0); g.lineTo(-4, -4); g.lineTo(-4, 4); g.fill(); g.restore();
 }
 
-interface RunSummary { room: string; where: string; score: number; best: number; newBest: boolean; wave: number; kills: number; commits: number; wins: number; downs: number; cause: Cause | null; seconds: number }
+interface RunSummary { bestCombo: number; room: string; where: string; score: number; best: number; newBest: boolean; wave: number; kills: number; commits: number; wins: number; downs: number; cause: Cause | null; seconds: number }
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 
 /** End of run: what you did, and a link to bring a friend into the same universe. */
@@ -950,7 +971,7 @@ function RunCard({ run, onKeep, onLeave, toast }: { run: RunSummary; onKeep: () 
     ? () => navigator.share({ title: "CodeVerse Orbit", text, url }).catch(() => { /* closed the share sheet */ }) : null;
   const stats: [string, string][] = [
     ["Best wave", String(run.wave || "–")], ["Aliens down", run.kills.toLocaleString()], ["Commits", String(run.commits)],
-    ["Dogfight wins", String(run.wins)], ["Times downed", String(run.downs)], ["Flown", clock(run.seconds)],
+    ["Best combo", String(run.bestCombo)], ["Dogfight wins", String(run.wins)], ["Times downed", String(run.downs)], ["Flown", clock(run.seconds)],
   ];
   return <div className="orbit-modal orbit-run" role="dialog" aria-modal="true" aria-labelledby="orbit-run-title">
     <div className="orbit-modal-card">

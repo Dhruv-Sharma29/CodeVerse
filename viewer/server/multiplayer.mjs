@@ -12,7 +12,7 @@ const PLATING_MAX = 1.6; // hull plating perk at its top level; matches PLATING_
 /**
  * Server checks on self-reported state, so the leaderboards can't simply be typed in. Score may grow
  * by `rate` points a second on average with bursts up to `burst` (a mothership, a daily reward);
- * speed above `speed` (boost tops out near 95) and HP above the hull's maximum (with full hull plating) are impossible.
+ * speed above `speed` (dash tops out at 116) and HP above the hull's maximum (with full hull plating) are impossible.
  * A pilot who fails a check keeps playing but is left off the boards for the rest of the connection.
  * ponytail: limits are estimates from the score table; tune them with the `flagged` count in /stats.
  */
@@ -145,7 +145,7 @@ export function createRelay({ board = createBoard() } = {}) {
     } else if (m.t === 'aliens') {
       // Only the host's aliens count: [id, kind, x, z, vx, vz, hp, max, shield] per alien, new shots, deaths.
       if (hosts.get(c.room) !== c) return;
-      cast(c.room, { t: 'aliens', w: num(m.w, 1e4) | 0, a: list(m.a, 9, 60), b: list(m.b, 5, 48), d: list(m.d, 4, 60) }, c);
+      cast(c.room, { t: 'aliens', w: num(m.w, 1e4) | 0, a: list(m.a, 9, 60), wind: list(m.wind, 4, 60), b: list(m.b, 5, 48), d: list(m.d, 4, 60) }, c);
     } else if (m.t === 'away') {
       // The pilot's tab was hidden or shown. A hidden host can't step the aliens, so the role moves to a visible pilot;
       // a visible pilot takes it over from a hidden host.

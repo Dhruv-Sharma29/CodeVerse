@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Sun, World } from "../scene/World";
 import { seedFor } from "../github/planetStyle";
-import { PORTAL_R, SHIELD_HP, SUN_R, bugTarget, novaRadius, type HullId, type Input, type Planet, type Sim } from "./sim";
+import { PATTERNS, PORTAL_R, SHIELD_HP, SUN_R, bugTarget, novaRadius, type HullId, type Input, type Planet, type Sim } from "./sim";
 import { airframe } from "./airframe";
 import { HOLD, STORM } from "./events";
 import { QUALITY, type Palette } from "./settings";
@@ -355,7 +355,7 @@ function LocalShip({ ctl, color, hull }: { ctl: Control; color: string; hull: Hu
     body.current.rotation.x += (-Math.max(-1, Math.min(1, lateral)) * .7 - body.current.rotation.x) * .15;
     if (flame.current) { flame.current.visible = s.thrust > .05; flame.current.scale.set(1, .5 + s.thrust * (.8 + Math.random() * .5), 1); }
     if (shield.current) { // steady soft bubble while docked; blinking after a respawn or star pickup
-      shield.current.visible = !!ctl.docked || (s.inv > .2 && Math.floor(ctl.sim.t * 10) % 2 === 0);
+      shield.current.visible = !!ctl.docked || s.dashLeft > 0 || (s.inv > .2 && Math.floor(ctl.sim.t * 10) % 2 === 0);
       (shield.current.material as THREE.MeshBasicMaterial).opacity = ctl.docked ? .12 : .25;
     }
   });
@@ -615,6 +615,46 @@ const bolts = () => boltGeo ??= {
   core: new THREE.CapsuleGeometry(.17, 1.4, 2, 6).rotateZ(Math.PI / 2),
   tail: new THREE.ConeGeometry(.3, 1, 6, 1, true).rotateZ(Math.PI / 2).translate(-.5, 0, 0),
 };
+/** The same locked angles drive the guides and the eventual volley. */
+function FireWarnings({ sim, palette }: { sim: Sim; palette: Palette }) {
+  const guides = useRef<THREE.InstancedMesh>(null);
+  const markers = useRef<THREE.InstancedMesh>(null);
+  useFrame(() => {
+    const lines = guides.current, tips = markers.current;
+    if (!lines || !tips) return;
+    let n = 0, count = 0;
+    for (const a of sim.aliens) {
+      if (!a.windup || a.hp <= 0 || a.held || count >= 60) continue;
+      const lock = a.windup, pattern = PATTERNS[lock.phase];
+      const progress = 1 - lock.left / pattern.warning;
+      const radius = lock.phase ? 6 : 2;
+      const length = lock.phase ? 108 : 62;
+      tmp.position.set(a.x, 1.45, a.z); tmp.rotation.set(Math.PI / 2, 0, 0);
+      tmp.scale.setScalar(radius + 1.8 - progress * 1.5); tmp.updateMatrix();
+      tips.setMatrixAt(count++, tmp.matrix);
+      for (const offset of pattern.angles) {
+        if (n >= 128) break;
+        const angle = lock.angle + offset, mid = radius + length / 2;
+        tmp.position.set(a.x + Math.cos(angle) * mid, 1.2, a.z + Math.sin(angle) * mid);
+        tmp.rotation.set(0, -angle, 0);
+        tmp.scale.set(length, .09, .08 + .2 * progress); tmp.updateMatrix();
+        lines.setMatrixAt(n++, tmp.matrix);
+      }
+    }
+    lines.count = n; tips.count = count;
+    lines.instanceMatrix.needsUpdate = tips.instanceMatrix.needsUpdate = true;
+  });
+  return <>
+    <instancedMesh ref={guides} args={[undefined, undefined, 128]} frustumCulled={false}>
+      <boxGeometry /><meshBasicMaterial color={palette.alienShot} transparent opacity={.58} depthWrite={false} toneMapped={false} />
+    </instancedMesh>
+    <instancedMesh ref={markers} args={[undefined, undefined, 60]} frustumCulled={false}>
+      <torusGeometry args={[1, .032, 5, 48]} />
+      <meshBasicMaterial color={palette.bad} toneMapped={false} />
+    </instancedMesh>
+  </>;
+}
+
 function Bullets({ sim, palette }: { sim: Sim; palette: Palette }) {
   const core = useRef<THREE.InstancedMesh>(null), tail = useRef<THREE.InstancedMesh>(null);
   const colors = useMemo(() => ({ me: new THREE.Color("#7cf2ff").multiplyScalar(2), ally: new THREE.Color(palette.ally).multiplyScalar(2), alien: new THREE.Color(palette.alienShot).multiplyScalar(2) }), [palette]);
@@ -735,6 +775,7 @@ export const GameScene = memo(function GameScene({ ctl, peers, color, hull, pale
     <LocalShip ctl={ctl} color={color} hull={hull} />
     {peers.map(p => <RemoteShip key={p.id} sim={sim} peer={p} />)}
     <Aliens sim={sim} palette={palette} />
+    <FireWarnings sim={sim} palette={palette} />
     <Bullets sim={sim} palette={palette} />
     <Beam sim={sim} />
     <Particles sim={sim} />

@@ -340,3 +340,28 @@ p.orbit-dock-readme { padding: 8px 10px; border-left: 2px solid rgba(159,232,255
 .orbit-run-leave { color: var(--o-muted) !important; }
 @media (max-width: 520px) { .orbit-run-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .orbit-run .orbit-card-actions > * { flex: 1 1 auto; justify-content: center; } }
 @media (prefers-reduced-motion: reduce) { .orbit-run .orbit-modal-card, .orbit-run-score em { animation: none; } }
+
+/* Combat feedback stays next to the ship instruments. */
+.orbit-readout { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.orbit-dash, .orbit-combo { position: relative; padding-bottom: 5px; font: 600 10px/1.3 var(--o-mono); letter-spacing: .05em; }
+.orbit-dash { min-width: 75px; text-align: right; color: var(--o-muted); box-shadow: inset 0 -2px #ffffff1c; }
+.orbit-dash.ready { color: var(--o-cyan); }
+.orbit-dash i, .orbit-combo i { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--o-cyan); transition: width .1s linear; }
+.orbit-combo { display: flex; justify-content: space-between; color: var(--o-amber); }
+.orbit-combo i { background: currentColor; }
+.orbit-buttons .dash { color: var(--o-cyan); border-color: currentColor; background: #102538cb; }
+.orbit-buttons .dash:disabled { color: var(--o-muted); }
+.orbit-boss span { text-align: center; letter-spacing: .09em; }
+@media (max-width: 760px) {
+  .orbit-hud { gap: 5px; }
+  .orbit-combo { font-size: 9px; }
+}
+@media (max-height: 520px) {
+  .orbit-hud { gap: 3px; }
+  .orbit-buttons { gap: 5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .orbit-dash i, .orbit-combo i { transition: none; }
+}
+.orbit-run-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 520px) { .orbit-run-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

@@ -9,8 +9,8 @@ interface Lesson { id: LessonId; title: string; text: string; keys: string[]; to
 export const LESSONS: Lesson[] = [
   { id: "move", title: "Fly", text: "Thrust flies where your nose points. Strafe left and right; hold boost to go faster.", keys: ["@up", "@left", "@down", "@right", "@boost"],
     touchText: "Drag the stick, or tap TILT and tilt the phone, to fly. Hold BOOST to go faster.", touchKeys: ["Stick", "TILT", "BOOST"] },
-  { id: "shot", title: "Aim and fire", text: "Point with the mouse. Click or press the fire key.", keys: ["Mouse", "Click", "@fire"],
-    touchText: "Your guns aim at the closest alien. Hold FIRE.", touchKeys: ["FIRE"] },
+  { id: "shot", title: "Aim and fire", text: "Point and hold fire. Dash out of marked firing lines.", keys: ["Mouse", "Click", "@fire", "@dash"],
+    touchText: "Hold FIRE to auto-aim. Tap DASH to dodge marked shots.", touchKeys: ["FIRE", "DASH"] },
   { id: "fling", title: "Gravity beam", text: "Hold the beam key or right-click near a planet, then let go to fling it.", keys: ["@grab", "Right-click"],
     touchText: "Hold GRAB near a planet, then let go to fling it.", touchKeys: ["GRAB"] },
   { id: "commit", title: "Collect a commit", text: "Fly through a gold satellite. Each one is a real recent commit.", keys: [],
@@ -44,13 +44,14 @@ export function KeySheet({ touch, keys = DEFAULT_KEYS, music, onMusic, onReplay,
   return <aside className="orbit-tut sheet" aria-label="Controls">
     <div className="orbit-tut-head"><span className="orbit-eyebrow">CONTROLS{touch ? "" : ` · ${keyLabel(keys.controls)}`}</span><button type="button" className="orbit-link" onClick={onClose}>Close</button></div>
     {LESSONS.map(l => <div className="orbit-sheet-row" key={l.id}><span>{l.title}</span><Keys keys={touch ? l.touchKeys : l.keys} map={keys} /></div>)}
+    <div className="orbit-sheet-row"><span>Dash</span><Keys keys={touch ? ["DASH"] : ["@dash"]} map={keys} /></div>
     <div className="orbit-sheet-row"><span>Pilots board</span><Keys keys={["@board"]} map={keys} /></div>
     <div className="orbit-sheet-row"><span>Emotes</span><Keys keys={["1", "–", "6"]} /></div>
     <div className="orbit-sheet-row"><span>Ping a spot</span><Keys keys={touch ? ["PING"] : ["@ping"]} map={keys} /></div>
     {!touch && <div className="orbit-sheet-row"><span>Full screen</span><Keys keys={["@fullscreen"]} map={keys} /></div>}
     {!touch && <div className="orbit-sheet-row"><span>Dock at a planet</span><Keys keys={["@dock"]} map={keys} /></div>}
     <div className="orbit-sheet-row"><span>Music</span><button type="button" className="orbit-link" onClick={onMusic}>{music ? "On · turn off" : "Off · turn on"}{touch ? "" : ` (${keyLabel(keys.music)})`}</button></div>
-    {!touch && <div className="orbit-sheet-row"><span>Gamepad</span><span className="orbit-pad-hint">Sticks fly and aim · RT fire · LT grab · A boost · Y nova · X ping · B dock</span></div>}
+    {!touch && <div className="orbit-sheet-row"><span>Gamepad</span><span className="orbit-pad-hint">Sticks fly and aim · RT fire · LT grab · A boost · LB dash · Y nova · X ping · B dock</span></div>}
     <button type="button" className="orbit-link" onClick={onReplay}>Replay first flight</button>
   </aside>;
 }

@@ -49,7 +49,18 @@ export interface Planet {
   trait: Trait; rocks: { a: number; r: number; alive: boolean }[]; star: { a: number; r: number; cool: number } | null; fresh: boolean;
 }
 export type AlienKind = "saucer" | "hunter" | "swarmer" | "mothership" | "bug";
-export interface Alien { id: number; kind: AlienKind; x: number; z: number; vx: number; vz: number; hp: number; max: number; cool: number; held: boolean; flung: number; spin: number; orbitDir: number; t: number; hitCool: number; shield?: number;
+export const DASH = { speed: 116, duration: .16, cooldown: 3 };
+export const COMBO = { window: 3, step: 10, cap: 40 };
+export type Phase = 0 | 1 | 2 | 3;
+export const PATTERNS = [
+  { name: "Bolt", angles: [0], speed: 48, warning: .52 },
+  { name: "Ring", angles: Array.from({ length: 16 }, (_, i) => i * TAU / 16), speed: 30, warning: .9 },
+  { name: "Fan", angles: [-.54, -.36, -.18, 0, .18, .36, .54], speed: 44, warning: .75 },
+  { name: "Crossfire", angles: [...Array.from({ length: 12 }, (_, i) => i * TAU / 12), -.16, .16], speed: 40, warning: .65 },
+] as const;
+export const bossPhase = (a: Pick<Alien, "hp" | "max">) => a.hp * 3 > 2 * a.max ? 1 : a.hp * 3 > a.max ? 2 : 3;
+interface Windup { phase: Phase; angle: number; left: number }
+export interface Alien { windup?: Windup; id: number; kind: AlienKind; x: number; z: number; vx: number; vz: number; hp: number; max: number; cool: number; held: boolean; flung: number; spin: number; orbitDir: number; t: number; hitCool: number; shield?: number;
   /** Guests only: hp in the last host snapshot, to tell a heal from your own shots landing. */
   seenHp?: number }
 /** Per-kind tuning: hit radius, score, charge reward, explosion colour/size. */
@@ -79,11 +90,11 @@ export function bugTarget(sim: Sim, bug: Alien): Alien | null {
 
 export type HullId = "dart" | "wasp" | "titan";
 export const HULLS: Record<HullId, { name: string; blurb: string; hp: number; acc: number; max: number; boost: number; fire: number; guns: 2 | 3; dmg: number; spread: number; trail: string }> = {
-  dart: { name: "Dart", blurb: "Balanced. Twin blasters.", hp: 100, acc: 78, max: 46, boost: 74, fire: .13, guns: 2, dmg: 1, spread: 0, trail: "#74e2ff" },
-  wasp: { name: "Wasp", blurb: "Fastest. Rapid fire, light hull.", hp: 70, acc: 102, max: 58, boost: 90, fire: .085, guns: 2, dmg: 1, spread: 0, trail: "#7dffb4" },
-  titan: { name: "Titan", blurb: "Armoured. Three-way heavy cannon.", hp: 160, acc: 58, max: 38, boost: 60, fire: .3, guns: 3, dmg: 2, spread: .17, trail: "#ffb547" },
+  dart: { name: "Dart", blurb: "Twin volley every third shot.", hp: 100, acc: 78, max: 46, boost: 74, fire: .13, guns: 2, dmg: 1, spread: 0, trail: "#74e2ff" },
+  wasp: { name: "Wasp", blurb: "Light hull. Three-shot bursts.", hp: 70, acc: 102, max: 58, boost: 90, fire: .085, guns: 2, dmg: 1, spread: 0, trail: "#7dffb4" },
+  titan: { name: "Titan", blurb: "Hold fire to focus the spread.", hp: 160, acc: 58, max: 38, boost: 60, fire: .3, guns: 3, dmg: 2, spread: .17, trail: "#ffb547" },
 };
-export const isHull = (h: unknown): h is HullId => typeof h === "string" && h in HULLS;
+export const isHull = (h: unknown): h is HullId => typeof h === "string" && Object.hasOwn(HULLS, h);
 
 /** Upgrades offered after each cleared wave: pick one of three. Each stacks up to `max` levels. */
 export const PERKS = {
@@ -96,6 +107,7 @@ export const PERKS = {
 export type PerkId = keyof typeof PERKS;
 /** Most hull plating can add; the relay's hull check allows for it. */
 export const PLATING_MAX = 1 + .2 * PERKS.hull.max;
+export const dashCooldown = (_sim: Sim) => DASH.cooldown;
 export const maxHp = (sim: Sim) => HULLS[sim.ship.hull].hp * (1 + .2 * sim.perks.hull);
 const addCharge = (sim: Sim, n: number) => { sim.charge = Math.min(100, sim.charge + n * 1.3 ** sim.perks.nova); };
 /** Three different perks that still have levels left (fewer once most are maxed). */
@@ -143,8 +155,9 @@ export const EMOTES = ["Hi", "GG", "Nice!", "Help!", "Fight me", "Truce"];
 /** Pings: map markers every pilot in the universe sees. */
 export interface Ping { x: number; z: number; label: string; name: string; color: string; owner: number; until: number }
 export const PING = { life: 6, cooldown: 1.2, perPilot: 3 };
-export interface Input { move: { x: number; z: number }; aim: { x: number; z: number } | null; fire: boolean; grab: boolean; boost: boolean; nova: boolean; autoAim: boolean; relative?: boolean }
+export interface Input { move: { x: number; z: number }; aim: { x: number; z: number } | null; fire: boolean; grab: boolean; boost: boolean; dash: boolean; nova: boolean; autoAim: boolean; relative?: boolean }
 export type SimEvent =
+  | { type: "dash" }
   | { type: "commit"; planet: Planet; commit: GitCommit }
   | { type: "kill"; kind: Alien["kind"]; points: number }
   | { type: "hurt" } | { type: "dead"; by?: number; lost?: PerkId } | { type: "storm"; phase: StormPhase } | { type: "meteor" } | { type: "issue"; planet: Planet } | { type: "star"; planet: Planet } | { type: "pvpHit"; id: number } | { type: "portal" } | { type: "gate" } | { type: "comet" } | { type: "wave"; n: number; boss: boolean } | { type: "perks" } | { type: "botDown"; name: string }
@@ -152,7 +165,7 @@ export type SimEvent =
   | { type: "load"; planet: Planet } | { type: "shot"; x: number; z: number; a: number }
   | { type: "nova"; x: number; z: number } | { type: "grab" } | { type: "fling" } | { type: "boom"; x: number; z: number };
 
-export const emptyInput = (): Input => ({ move: { x: 0, z: 0 }, aim: null, fire: false, grab: false, boost: false, nova: false, autoAim: false });
+export const emptyInput = (): Input => ({ move: { x: 0, z: 0 }, aim: null, fire: false, grab: false, boost: false, dash: false, nova: false, autoAim: false });
 
 export function createSim(universe: Universe) {
   const planets: Planet[] = universe.repos.map((repo, i) => {
@@ -174,7 +187,7 @@ export function createSim(universe: Universe) {
     universe, planets, t: 0, edge,
     portal: gateSpot(universe.room, edge, gateEpoch()),
     comet: cometAt(universe.room, edge, Date.now()), cometCaught: -1, nearComet: false,
-    ship: { hull: "dart" as HullId, x: SPAWN.x, z: SPAWN.z, vx: 0, vz: 10, a: Math.PI / 2, hp: 100, inv: 2, dead: 0, fireCool: 0, gun: 1, thrust: 0, lastHit: -9 },
+    ship: { hull: "dart" as HullId, x: SPAWN.x, z: SPAWN.z, vx: 0, vz: 10, a: Math.PI / 2, hp: 100, inv: 2, dead: 0, fireCool: 0, gun: 1, volley: 0, dashLeft: 0, dashCool: 0, thrust: 0, lastHit: -9 },
     aliens: [] as Alien[], bullets: [] as Bullet[], particles: [] as Particle[], flashes: [] as Flash[], novas: [] as Nova[],
     remotes: new Map<number, Remote>(),
     /** Local bot pilots while nobody else is here (see bots.ts). */
@@ -204,6 +217,7 @@ export function createSim(universe: Universe) {
     outShots: [] as number[], outDead: [] as number[], outHits: [] as number[], predicted: new Map<number, number>(), snap: null as AlienSnap | null,
     /** Run record for the end-of-run card (carried through hyperjumps): times downed by each cause, highest wave. */
     downs: {} as Partial<Record<Cause, number>>, bestWave: 0,
+    combo: 0, comboUntil: 0, bestCombo: 0,
     score: 0, charge: 0, wave: 0, waveTimer: 4, kills: 0, deaths: 0, commits: 0, shake: 0, portalCool: 2.5, nextAlien: 1,
     near: null as Planet | null,
   };
@@ -258,9 +272,10 @@ export type Cause = "alien fire" | "hunters" | "swarmers" | "collisions" | "the 
 function hurt(sim: Sim, amount: number, ev: SimEvent[], cause: Cause, by?: number) {
   const s = sim.ship;
   if (s.inv > 0 || s.dead > 0) return;
+  sim.combo = 0;
   s.hp -= amount; s.inv = .12; s.lastHit = sim.t; sim.shake = Math.min(1, sim.shake + .45); ev.push({ type: "hurt" });
   if (s.hp <= 0) {
-    s.hp = 0; s.dead = 2.6; sim.deaths++; sim.downs[cause] = (sim.downs[cause] ?? 0) + 1; sim.grab = null; sim.shake = 1; sim.killedBy = by ?? null;
+    s.hp = 0; s.dead = 2.6; s.volley = 0; sim.deaths++; sim.downs[cause] = (sim.downs[cause] ?? 0) + 1; sim.grab = null; sim.shake = 1; sim.killedBy = by ?? null;
     explode(sim, s.x, s.z, "#74e2ff", 90, 16);
     // Dying costs one level of a random perk you have.
     const owned = (Object.keys(sim.perks) as PerkId[]).filter(k => sim.perks[k] > 0), lost = owned[Math.floor(Math.random() * owned.length)];
@@ -273,6 +288,26 @@ function hurt(sim: Sim, amount: number, ev: SimEvent[], cause: Cause, by?: numbe
 type Credit = boolean | "score";
 /** A kill another pilot earned on the host's copy: who, and whether it also earns nova charge. */
 interface RemoteCredit { id: number; charge: boolean }
+// Shared by solo/host kills and confirmed guest kills. A nova can never
+// start or extend a chain, even when it clears a whole wave at once.
+function awardKill(sim: Sim, kind: AlienKind, charge: boolean, ev: SimEvent[], at?: Alien) {
+  const k = ALIENS[kind];
+  let bonus = 0;
+  if (charge) {
+    addCharge(sim, k.charge);
+    if (sim.ship.dead <= 0) {
+      sim.combo++;
+      sim.bestCombo = Math.max(sim.bestCombo, sim.combo);
+      sim.comboUntil = sim.t + COMBO.window;
+      bonus = Math.min(COMBO.cap, (sim.combo - 1) * COMBO.step);
+    }
+  }
+  const points = k.pts + bonus;
+  sim.score += points; sim.kills++;
+  if (at) floatText(sim, at.x, at.z, `+${points}`, "#ffd76e");
+  ev.push({ type: "kill", kind, points });
+}
+
 function killAlien(sim: Sim, a: Alien, ev: SimEvent[], credit: Credit = true, remote?: RemoteCredit) {
   if (a.hp <= -99) return;
   a.hp = -99;
@@ -281,10 +316,7 @@ function killAlien(sim: Sim, a: Alien, ev: SimEvent[], credit: Credit = true, re
   const k = ALIENS[a.kind];
   explode(sim, a.x, a.z, k.color, a.kind === "mothership" ? 160 : 46, k.boom);
   if (a.kind === "mothership") { sim.shake = 1; for (let i = 0; i < 6; i++) explode(sim, a.x + (Math.random() - .5) * 14, a.z + (Math.random() - .5) * 14, "#ffb547", 30, 12); }
-  if (credit) {
-    sim.score += k.pts; sim.kills++; if (credit === true) addCharge(sim, k.charge);
-    ev.push({ type: "kill", kind: a.kind, points: k.pts });
-  }
+  if (credit) awardKill(sim, a.kind, credit === true, ev, a);
 }
 /** Bullets chip away; "instant kill" sources (planets, novas, blasts) pass a big number. The boss takes those as capped, spaced-out hits. */
 function damageAlien(sim: Sim, a: Alien, dmg: number, ev: SimEvent[], credit: Credit = true, remote?: RemoteCredit) {
@@ -366,6 +398,8 @@ export function step(sim: Sim, input: Input, dt: number, ev: SimEvent[]) {
   sim.shake = Math.max(0, sim.shake - dt * 2.2);
   sim.portalCool -= dt;
   const s = sim.ship, alive = s.dead <= 0, guest = isGuest(sim);
+  if (sim.t >= sim.comboUntil) sim.combo = 0;
+  s.dashCool = Math.max(0, s.dashCool - dt);
   if (sim.snap) applySnap(sim, ev);
 
   // ---- planets
@@ -443,12 +477,25 @@ export function step(sim: Sim, input: Input, dt: number, ev: SimEvent[]) {
     const ml = Math.hypot(ix, iz);
     const mx = ml > 1 ? ix / ml : ix, mz = ml > 1 ? iz / ml : iz;
     const engine = 1.08 ** sim.perks.engine, acc = hull.acc * engine * (input.boost ? 1.9 : 1);
-    s.vx += mx * acc * dt; s.vz += mz * acc * dt;
-    const drag = Math.exp(-1.4 * dt); s.vx *= drag; s.vz *= drag;
-    const max = (input.boost ? hull.boost : hull.max) * engine, sp = Math.hypot(s.vx, s.vz);
-    if (sp > max) { s.vx *= max / sp; s.vz *= max / sp; }
-    s.thrust = Math.min(1, ml) * (input.boost ? 1.6 : 1);
-    s.x += s.vx * dt; s.z += s.vz * dt;
+    if (input.dash && !s.dashCool) {
+      // Impulse, not a teleport. Obstacles can still deflect the ship.
+      s.vx = DASH.speed * (ml > .1 ? ix / ml : Math.cos(s.a));
+      s.vz = DASH.speed * (ml > .1 ? iz / ml : Math.sin(s.a));
+      s.dashCool = dashCooldown(sim); s.dashLeft = DASH.duration;
+      s.inv = Math.max(s.inv, DASH.duration);
+      ev.push({ type: "dash" });
+    }
+    const burst = Math.min(dt, s.dashLeft), cruise = dt - burst;
+    s.dashLeft -= burst;
+    s.x += s.vx * burst; s.z += s.vz * burst;
+    if (cruise > 0) {
+      s.vx += mx * acc * cruise; s.vz += mz * acc * cruise;
+      const drag = Math.exp(-1.4 * cruise); s.vx *= drag; s.vz *= drag;
+      const max = (input.boost ? hull.boost : hull.max) * engine, sp = Math.hypot(s.vx, s.vz);
+      if (sp > max) { s.vx *= max / sp; s.vz *= max / sp; }
+    }
+    s.thrust = s.dashLeft ? 2 : Math.min(1, ml) * (input.boost ? 1.6 : 1);
+    s.x += s.vx * cruise; s.z += s.vz * cruise;
     // Engine trail in the hull's colour.
     if (s.thrust > .15 && sim.particles.length < 1300) {
       const [r, g, b] = hex(hull.trail), bx = s.x - Math.cos(s.a) * 2.8, bz = s.z - Math.sin(s.a) * 2.8;
@@ -470,8 +517,12 @@ export function step(sim: Sim, input: Input, dt: number, ev: SimEvent[]) {
     }
 
     s.fireCool -= dt;
+    if (!input.fire || sim.grab) s.volley = 0;
     if (input.fire && s.fireCool <= 0 && !sim.grab) {
-      s.gun = -s.gun; s.fireCool = hull.fire * .85 ** sim.perks.rapid;
+      s.gun = -s.gun; s.volley++;
+      // Wasp fires three close pulses and then recovers. Keep its average rate.
+      const timing = s.hull === "wasp" ? (s.volley % 3 ? .65 : 1.7) : 1;
+      s.fireCool = hull.fire * timing * .85 ** sim.perks.rapid;
       // Light aim assist: snap to an alien's lead point when the shot is already within ~8°.
       let fa = s.a;
       for (const a of sim.aliens) {
@@ -479,9 +530,12 @@ export function step(sim: Sim, input: Input, dt: number, ev: SimEvent[]) {
         const t = d / 115, lead = Math.atan2(a.z + a.vz * t - s.z, a.x + a.vx * t - s.x);
         if (angleDiff(lead, s.a) < .14) { fa = lead; break; }
       }
-      const shots = hull.guns === 3 ? [-hull.spread, 0, hull.spread] : [0];
-      for (const off of shots) {
-        const sa = fa + off, cx = Math.cos(sa), sz = Math.sin(sa), side = hull.guns === 3 ? 0 : .8 * s.gun;
+      const spread = hull.spread * (s.hull === "titan" ? Math.max(.4, 1 - .2 * (s.volley - 1)) : 1);
+      const paired = (s.hull === "dart" && s.volley % 3 === 0);
+      const shots = hull.guns === 3 ? [-spread, 0, spread] : paired ? [0, 0] : [0];
+      for (const [i, off] of shots.entries()) {
+        const sa = fa + off, cx = Math.cos(sa), sz = Math.sin(sa);
+        const side = hull.guns === 3 ? 0 : .8 * (paired ? (i ? 1 : -1) : s.gun);
         const x = s.x + cx * 2.4 - sz * side, z = s.z + sz * 2.4 + cx * side;
         sim.bullets.push({ x, z, vx: cx * 115 + s.vx * .5, vz: sz * 115 + s.vz * .5, life: .85, from: "me", dmg: hull.dmg, big: hull.dmg > 1 });
         ev.push({ type: "shot", x, z, a: sa });
@@ -554,7 +608,7 @@ export function step(sim: Sim, input: Input, dt: number, ev: SimEvent[]) {
     if (best) {
       sim.grab = best.planet ? { planet: best.planet } : { alien: best.alien };
       if (best.planet) { best.planet.mode = "held"; best.planet.vx = best.planet.vz = 0; }
-      if (best.alien) best.alien.held = true;
+      if (best.alien) { best.alien.held = true; best.alien.windup = undefined; }
       ev.push({ type: "grab" });
     }
   }
@@ -604,6 +658,7 @@ export function step(sim: Sim, input: Input, dt: number, ev: SimEvent[]) {
     if (a.hp <= -99) continue;
     a.spin += dt * (a.kind === "saucer" ? 3 : a.kind === "mothership" ? .5 : 7); a.t += dt; a.hitCool -= dt;
     if (guest) {
+      if (a.windup) a.windup.left = Math.max(0, a.windup.left - dt);
       // The host moves them; between its snapshots they glide on. Contact with your own ship is yours to detect.
       a.x += a.vx * dt; a.z += a.vz * dt;
       const pop = a.kind === "hunter" ? 2.8 : a.kind === "swarmer" ? 2.2 : 0;
@@ -632,12 +687,7 @@ export function step(sim: Sim, input: Input, dt: number, ev: SimEvent[]) {
       const radial = Math.max(-1, Math.min(1, (d - 24) / 10));
       a.vx += (nx * radial - nz * a.orbitDir * .9) * 34 * dt; a.vz += (nz * radial + nx * a.orbitDir * .9) * 34 * dt;
       const sp = Math.hypot(a.vx, a.vz), cap = 22 * pace(sim); if (sp > cap) { a.vx *= cap / sp; a.vz *= cap / sp; }
-      a.cool -= dt;
-      if (pilots.length && a.cool <= 0 && d < 62) {
-        const lead = d / 48, tx = target.x + target.vx * lead * .7 - a.x, tz = target.z + target.vz * lead * .7 - a.z, tl = Math.hypot(tx, tz) || 1;
-        alienFire(sim, a.x, a.z, tx / tl * 48, tz / tl * 48, 2.4);
-        a.cool = (1.3 + Math.random() * 1.3) / pace(sim);
-      }
+      aimVolley(sim, a, target, d, dt, pilots.length > 0);
     } else if (a.kind === "hunter") {
       a.vx += nx * 52 * dt; a.vz += nz * 52 * dt;
       const sp = Math.hypot(a.vx, a.vz), cap = 34 * pace(sim); if (sp > cap) { a.vx *= cap / sp; a.vz *= cap / sp; }
@@ -673,11 +723,7 @@ export function step(sim: Sim, input: Input, dt: number, ev: SimEvent[]) {
       const radial = Math.max(-1, Math.min(1, (d - 46) / 20));
       a.vx += (nx * radial - nz * a.orbitDir * .5) * 10 * dt; a.vz += (nz * radial + nx * a.orbitDir * .5) * 10 * dt;
       const sp = Math.hypot(a.vx, a.vz); if (sp > 9) { a.vx *= 9 / sp; a.vz *= 9 / sp; }
-      a.cool -= dt;
-      if (a.cool <= 0 && d < 110) {
-        a.cool = a.hp < a.max / 2 ? 2 : 3; // angrier when damaged
-        for (let i = 0; i < 16; i++) { const ang = i / 16 * TAU + a.spin; alienFire(sim, a.x + Math.cos(ang) * 6, a.z + Math.sin(ang) * 6, Math.cos(ang) * 30, Math.sin(ang) * 30, 3.2); }
-      }
+      aimVolley(sim, a, target, d, dt, pilots.length > 0);
       if (a.t > 7 && sim.aliens.length < 30) { a.t = 0; for (let i = 0; i < 3; i++) addAlien(sim, "swarmer", a.x + (Math.random() - .5) * 10, a.z + (Math.random() - .5) * 10); }
     }
     const r = Math.hypot(a.x, a.z);
@@ -740,7 +786,7 @@ export function step(sim: Sim, input: Input, dt: number, ev: SimEvent[]) {
         if (b.from === "ally" && sim.hostId != null && pvpWith(sim, b.owner)) { explode(sim, b.x, b.z, "#ffffff", 5, 2); break; }
         if (a.kind !== "mothership") { a.vx += b.vx * .04; a.vz += b.vz * .04; }
         explode(sim, b.x, b.z, "#ffffff", 5, 2);
-        if (b.from === "me") floatText(sim, a.x, a.z, a.hp - (b.dmg ?? 1) <= 0 ? `+${ALIENS[a.kind].pts}` : `−${b.dmg ?? 1}`, a.hp - (b.dmg ?? 1) <= 0 ? "#ffd76e" : "#ffffff");
+        if (b.from === "me" && (a.shield || a.hp > (b.dmg ?? 1))) floatText(sim, a.x, a.z, `−${b.dmg ?? 1}`);
         damageAlien(sim, a, b.dmg ?? 1, ev, b.from === "me");
         if (b.owner != null && b.owner < 0) creditBot(sim, b.owner, a);
         break;
@@ -789,10 +835,36 @@ export function remoteGrab(sim: Sim, m: { planet: number; x: number; z: number; 
 /* ---- shared aliens: one pilot (the host) runs them for the whole universe ---- */
 const KINDS: AlienKind[] = ["saucer", "hunter", "swarmer", "mothership", "bug"];
 /** A host's snapshot, flat for size: a = [id, kind, x, z, vx, vz, hp, max, shield] per alien, b = [x, z, vx, vz, life] per new alien shot, d = [id, kind, by, charge] per death. */
-export interface AlienSnap { w: number; a: number[]; b: number[]; d: number[] }
+export interface AlienSnap { wind?: number[]; w: number; a: number[]; b: number[]; d: number[] }
 export const isGuest = (sim: Sim) => sim.hostId != null && sim.hostId !== sim.myId;
 /** Running the aliens for other pilots (not just for yourself). */
 export const hosting = (sim: Sim) => sim.hostId != null && sim.hostId === sim.myId && sim.remotes.size > 0;
+
+/** Lock the firing angle before release. A pilot can dodge after seeing
+ * the warning. A phase change never rewrites an attack already winding up. */
+function aimVolley(sim: Sim, a: Alien, target: { x: number; z: number; vx: number; vz: number }, distance: number, dt: number, hasPilot: boolean) {
+  const boss = a.kind === "mothership";
+  if (!a.windup) {
+    a.cool -= dt;
+    const phase = boss ? bossPhase(a) : 0;
+    const pattern = PATTERNS[phase];
+    if (!hasPilot || distance >= (boss ? 110 : 62) || a.cool > pattern.warning) return;
+    const lead = distance / pattern.speed * .7;
+    const angle = Math.atan2(target.z + target.vz * lead - a.z, target.x + target.vx * lead - a.x);
+    a.windup = { phase, angle: phase === 1 ? a.spin % TAU : angle, left: pattern.warning };
+  }
+  a.vx = a.vz = 0;
+  const lock = a.windup;
+  lock.left -= dt;
+  if (lock.left > 0) return;
+  const pattern = PATTERNS[lock.phase], offset = boss ? 6 : 0;
+  for (const delta of pattern.angles) {
+    const x = Math.cos(lock.angle + delta), z = Math.sin(lock.angle + delta);
+    alienFire(sim, a.x + x * offset, a.z + z * offset, x * pattern.speed, z * pattern.speed, boss ? 3.2 : 2.4);
+  }
+  a.cool = boss ? [0, 3, 2.2, 1.8][lock.phase] : (1.3 + Math.random() * 1.3) / pace(sim);
+  a.windup = undefined;
+}
 
 function alienFire(sim: Sim, x: number, z: number, vx: number, vz: number, life: number) {
   sim.bullets.push({ x, z, vx, vz, life, from: "alien" });
@@ -815,7 +887,12 @@ const r1 = (n: number) => Math.round(n * 10) / 10;
 export function takeSnap(sim: Sim): AlienSnap {
   const a: number[] = [];
   for (const x of sim.aliens.slice(0, 60)) if (x.hp > 0) a.push(x.id, KINDS.indexOf(x.kind), r1(x.x), r1(x.z), r1(x.vx), r1(x.vz), x.hp, x.max, x.shield ?? 0);
-  const snap = { w: sim.wave, a, b: sim.outShots.slice(0, 48 * 5).map(r1), d: sim.outDead };
+  const wind: number[] = [];
+  for (const x of sim.aliens.slice(0, 60)) if (x.hp > 0 && x.windup) {
+    const { phase, angle, left } = x.windup;
+    wind.push(x.id, phase, Math.round(angle * 1000), Math.ceil(left * 1000));
+  }
+  const snap = { w: sim.wave, a, wind, b: sim.outShots.slice(0, 48 * 5).map(r1), d: sim.outDead };
   sim.outShots = []; sim.outDead = [];
   return snap;
 }
@@ -824,7 +901,7 @@ export function takeSnap(sim: Sim): AlienSnap {
  * newest aliens and wave, but every death (kill credit) and every new alien shot. */
 export function queueSnap(sim: Sim, m: AlienSnap) {
   const p = sim.snap;
-  sim.snap = p ? { w: Math.max(p.w, m.w), a: m.a, b: [...p.b, ...m.b], d: [...p.d, ...m.d] } : m;
+  sim.snap = p ? { w: Math.max(p.w, m.w), a: m.a, wind: m.wind, b: [...p.b, ...m.b], d: [...p.d, ...m.d] } : m;
 }
 
 /** Host: hits another pilot reported, as [alienId, damage] pairs (damage -1: it rammed them, popped without credit). */
@@ -847,9 +924,14 @@ function applySnap(sim: Sim, ev: SimEvent[]) {
     const a = sim.aliens.find(x => x.id === m.d[i]);
     if (a) killAlien(sim, a, ev, false);
     if (m.d[i + 2] === sim.myId) {
-      const k = ALIENS[kind]; sim.score += k.pts; sim.kills++; if (m.d[i + 3]) addCharge(sim, k.charge);
-      ev.push({ type: "kill", kind, points: k.pts });
+      awardKill(sim, kind, !!m.d[i + 3], ev, a);
     }
+  }
+  const locks = new Map<number, Windup>(), wind = m.wind ?? [];
+  for (let i = 0; i + 3 < wind.length; i += 4) {
+    const phase = wind[i + 1] as Phase;
+    if (!Number.isInteger(phase) || !PATTERNS[phase]) continue;
+    locks.set(wind[i], { phase, angle: wind[i + 2] / 1000, left: Math.min(PATTERNS[phase].warning, Math.max(0, wind[i + 3] / 1000)) });
   }
   const seen = new Set<number>();
   for (let i = 0; i + 8 < m.a.length; i += 9) {
@@ -859,6 +941,8 @@ function applySnap(sim: Sim, ev: SimEvent[]) {
     const a = sim.aliens.find(x => x.id === id) ?? addAlien(sim, kind, m.a[i + 2], m.a[i + 3]);
     if (a.seenHp != null && m.a[i + 6] > a.seenHp) ev.push({ type: "heal", x: m.a[i + 2], z: m.a[i + 3] }); // a bug mended it on the host
     a.seenHp = m.a[i + 6];
+    const lock = locks.get(id);
+    a.windup = lock && (lock.phase === 0 ? kind === "saucer" : kind === "mothership") ? lock : undefined;
     Object.assign(a, { id, kind, x: m.a[i + 2], z: m.a[i + 3], vx: m.a[i + 4], vz: m.a[i + 5], hp: m.a[i + 6], max: m.a[i + 7], shield: m.a[i + 8] || undefined, held: false, flung: 0 });
   }
   sim.aliens = sim.aliens.filter(a => seen.has(a.id) && !sim.predicted.has(a.id));
