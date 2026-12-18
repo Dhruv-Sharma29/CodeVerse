@@ -16,7 +16,8 @@ import { KeySheet, LESSONS, SettingsPanel, Tutorial, type LessonId } from "./Tut
 import { PALETTES, QUALITY, actionFor, keyLabel, loadKeys, resolveQuality, type KeyMap, type Palette, type PaletteId, type QualitySetting } from "./settings";
 import "./game.css";
 import { Hangar, HangarDialog } from "./Hangar";
-import { advance, badges, hullLevel, level, readCareer, UNLOCKS, type Activity } from "./career";
+import { advance, badges, hullLevel, level, mission, readCareer, UNLOCKS, type Activity } from "./career";
+import { GalaxyMap } from "./FlightDeck";
 import { PAINTS } from "./airframe";
 
 /** The creator's GitHub profile, shown by the comet. */
@@ -91,6 +92,8 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
   const [saved, setSaved] = useState(() => {
     try { return !!localStorage; } catch { return false; }
   });
+  const [mapOpen, setMapOpen] = useState(false);
+  const [route, setRoute] = useState<number | null>(null);
   const [color, setColor] = useState(() => {
     const paint = store.get<string>("color", PAINTS.Ice);
     return UNLOCKS.some(u => "color" in u && u.color === paint && u.level > level(career.xp)) ? PAINTS.Ice : paint;
@@ -181,6 +184,8 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
   /* ---- simulation events → UI, sound and network ---- */
   const handleEvents = useCallback((sim: Sim, events: SimEvent[]) => {
     for (const e of events) {
+      if (e.type === "load") earn({ type: "discover", repo: e.planet.repo.id });
+      if (e.type === "commit" || e.type === "issue") earn({ type: e.type, repo: e.planet.repo.id });
       if (e.type === "kill") earn({ type: e.kind === "mothership" ? "boss" : "kill" });
       if (e.type === "cleared") earn({ type: "wave" });
       if (e.type === "shot" || e.type === "fling" || e.type === "commit" || e.type === "nova" || e.type === "portal") learn(e.type);
@@ -226,7 +231,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
       else if (e.type === "comet") { sfx.commit(); setTimeout(sfx.commit, 140); toast(`You caught ${CREATOR.login}'s comet! +250 and nova charge`, "good"); }
       else if (e.type === "boom") net.current?.send({ t: "boom", x: e.x, z: e.z });
       else if (e.type === "nova") { sfx.nova(); pulse("nova"); net.current?.send({ t: "nova", x: e.x, z: e.z }); }
-      else if (e.type === "portal") { setJumpTarget(""); setJumpOpen(true); net.current?.send({ t: "rooms" }); }
+      else if (e.type === "portal") { setMapOpen(false); setJumpTarget(""); setJumpOpen(true); net.current?.send({ t: "rooms" }); }
       else if (e.type === "commit") {
         sfx.commit();
         toast(`${e.commit.sha.slice(0, 7)} · ${clip(firstLine(e.commit.commit.message), 70)}`, "commit"); // hidden where the commit log shows
@@ -429,6 +434,10 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
     const down = (e: KeyboardEvent) => {
       ensureAudio();
       if (e.target instanceof HTMLInputElement || jumpOpen) return;
+      if (e.key.toLowerCase() === "g" && !e.repeat && !actionFor(keysRef.current, "g") && !ctl.current?.resting && !ctl.current?.jumping) {
+        setMapOpen(v => !v); return;
+      }
+      if (mapOpen) return;
       const k = e.key.toLowerCase(), b = keysRef.current, act = actionFor(b, k);
       if (act === "dash" && ctl.current) {
         e.preventDefault();
@@ -451,10 +460,10 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
     };
     const up = (e: KeyboardEvent) => { keys.delete(e.key.toLowerCase()); syncInput(); };
     const blur = () => { keys.clear(); syncInput(); };
-    if (jumpOpen) blur();
+    if (jumpOpen || mapOpen) blur();
     addEventListener("keydown", down); addEventListener("keyup", up); addEventListener("blur", blur);
     return () => { removeEventListener("keydown", down); removeEventListener("keyup", up); removeEventListener("blur", blur); };
-  }, [phase, jumpOpen, syncInput]);
+  }, [phase, jumpOpen, mapOpen, syncInput]);
   const mouseButton = (button: number, on: boolean) => { if (on) held.current.add("mouse" + button); else held.current.delete("mouse" + button); syncInput(); };
 
   /* ---- multiplayer extras ---- */
@@ -508,6 +517,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
     dockAbort.current?.abort(); const abort = dockAbort.current = new AbortController();
     const s = c.sim.ship;
     setSheet(false); setSettings(false); // one panel on the right at a time
+    earn({ type: "dock", repo: planet.repo.id });
     c.docked = planet; c.dockT = c.dockSpin = 0; c.dockFrom = { x: s.x, z: s.z, a: s.a }; sfx.grab();
     setDock({ planet, readme: null, contributors: null, error: "" });
     Promise.allSettled([fetchReadme(planet.repo, abort.signal), fetchContributors(planet.repo, abort.signal)]).then(([readme, people]) => {
@@ -649,7 +659,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
       if (abort.signal.aborted) return;
       const next = makeControl(u, c.sim); next.warp = 1; next.zoom = c.zoom;
       const ship = next.sim.ship; Object.assign(ship, { vx: Math.cos(ship.a) * 60, vz: Math.sin(ship.a) * 60 }); // glide out of the tunnel
-      adoptControl(next); setPeers([]); setLog([]); setUniverse(u);
+      setRoute(null); setMapOpen(false); adoptControl(next); setPeers([]); setLog([]); setUniverse(u);
       const recent = [u.room, ...store.get<string[]>("recent", []).filter(r => r !== u.room)].slice(0, 6);
       store.set("recent", recent);
       history.replaceState(null, "", invitePath(u.room)); // the address bar is always a working invite
@@ -684,6 +694,8 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
     settings={() => setSettings(true)} controls={() => setSheet(true)} />;
 
   const c = control;
+  const waypoint = c?.sim.planets.find(p => p.repo.id === route);
+  const bearing = waypoint && c ? Math.atan2(waypoint.z - c.sim.ship.z, waypoint.x - c.sim.ship.x) : 0;
   const near = hud?.near;
   const killerName = hud?.dead && c?.sim.killedBy != null ? c.sim.remotes.get(c.sim.killedBy)?.name ?? c.sim.bots.find(b => b.id === c.sim.killedBy)?.name : undefined;
   const nearOwner = near ? ownerOf(near.repo) : "";
@@ -707,6 +719,9 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
       : panels}
     {phase === "lobby" ? lobby : <>
 
+    {mapOpen && c && <HangarDialog title="Galaxy map" close={() => setMapOpen(false)}>
+      <GalaxyMap sim={c.sim} career={career} route={route} setRoute={id => { setRoute(id); setMapOpen(false); }} />
+    </HangarDialog>}
     <header className="orbit-top">
       <div className="orbit-where">
         <span className="orbit-eyebrow">WAVE {hud?.wave || 1} · LV {level(career.xp)}</span>
@@ -719,6 +734,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
       <div className="orbit-actions">
         {canFullscreen && <button className="orbit-ghost" onClick={() => void toggleFullscreen()} aria-pressed={fullscreen} title="Full screen (F)">{fullscreen ? "⤡ Exit full screen" : "⛶ Full screen"}</button>}
         <button className="orbit-ghost" onClick={() => { const m = !muted; setMuted(m); store.set("muted", m); }} aria-pressed={!muted}>{muted ? "Sound off" : "Sound on"}</button>
+        <button className="orbit-ghost" onClick={() => setMapOpen(true)}>Map{!touch && !actionFor(keys, "g") && " · G"}</button>
         {touch && <button className="orbit-ghost" onClick={() => setBoard(v => !v)} aria-pressed={board}>Pilots</button>}
         <button className="orbit-ghost" onClick={() => setSettings(v => !v)} aria-pressed={settings}>Settings</button>
         <button className="orbit-ghost" onClick={openRunCard}>Leave</button>
@@ -790,6 +806,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
     {dock && !jumpOpen && !sheet && !settings && <aside className="orbit-dock" aria-label={`Docked at ${dock.planet.repo.full_name}`}>
       <div className="orbit-tut-head"><span className="orbit-eyebrow">DOCKED · {dock.planet.repo.language ?? "MIXED"}</span><button type="button" className="orbit-link" onClick={undock}>Undock{touch ? "" : " · Esc"}</button></div>
       <strong>{dock.planet.repo.full_name}</strong>
+      <span className="mission-next">{mission(career, dock.planet)}</span>
       <div className="orbit-facts"><span>★ {compact(dock.planet.repo.stargazers_count)}</span><span>forks {compact(dock.planet.repo.forks_count)}</span>{dock.planet.commits && <span>{dock.planet.commits.length} recent commits</span>}</div>
       {dock.planet.repo.description && <p className="orbit-dock-desc">{dock.planet.repo.description}</p>}
       <p className="orbit-dock-readme">{dock.readme === null ? "Reading the README…" : dock.readme || "No README excerpt to show."}</p>
@@ -803,6 +820,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
     </aside>}
     {near && !dock && !hud?.comet && !jumpOpen && <section className="orbit-card" aria-label="Nearby planet">
       <div className="orbit-card-head"><strong>{near.repo.name}</strong><span>{near.repo.language ?? "Mixed"}</span></div>
+      <span className="mission-next">{mission(career, near)}</span>
       {near.repo.description && <p>{clip(near.repo.description, 150)}</p>}
       <div className="orbit-facts"><span>{near.trait.label}</span>{near.rocks.length > 0 && <span>{near.rocks.filter(r => r.alive).length}/{near.rocks.length} issue rocks</span>}{near.star && <span>{near.star.cool > 0 ? `★ shield in ${Math.ceil(near.star.cool)}s` : "★ shield ready"}</span>}{near.fresh && <span>Active</span>}</div>
       <div className="orbit-facts"><span>★ {compact(near.repo.stargazers_count)}</span><span>forks {compact(near.repo.forks_count)}</span>
@@ -814,7 +832,12 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
       </div>
     </section>}
 
-    {hud && hud.gate.d > 55 && !jumpOpen && <div className="orbit-gate-arrow" aria-hidden="true"
+    {waypoint && c && !jumpOpen && !dock && near !== waypoint && <div className="orbit-gate-arrow waypoint"
+      style={{ left: `${50 + Math.cos(bearing) * 30}%`, top: `${50 + Math.sin(bearing) * 28}%` }}>
+      <i style={{ transform: `rotate(${bearing}rad)` }}>➤</i>
+      <span>{waypoint.repo.name} · {Math.round(Math.hypot(waypoint.x - c.sim.ship.x, waypoint.z - c.sim.ship.z))}</span>
+    </div>}
+    {!waypoint && hud && hud.gate.d > 55 && !jumpOpen && <div className="orbit-gate-arrow" aria-hidden="true"
       style={{ left: `${50 + Math.cos(hud.gate.a) * 42}%`, top: `${50 + Math.sin(hud.gate.a) * 38}%` }}>
       <i style={{ transform: `rotate(${hud.gate.a}rad)` }}>➤</i><span>HYPERJUMP · {Math.round(hud.gate.d)}</span>
     </div>}

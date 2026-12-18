@@ -146,13 +146,25 @@ function HyperTunnel({ ctl }: { ctl: Control }) {
   </group>;
 }
 
-function Nebula({ seed }: { seed: number }) {
+function Nebula({ seed, sim }: { seed: number; sim: Sim }) {
   const clouds = useMemo(() => Array.from({ length: 7 }, (_, i) => {
     const r = seedFor(`${seed}:${i}`), a = r * TAU, d = 180 + r * 420;
     const hue = (seed * 360 + i * 47 + r * 60) % 360;
     return { pos: [Math.cos(a) * d, -140 - r * 80, Math.sin(a) * d] as THREE.Vector3Tuple, size: 380 + r * 420, color: new THREE.Color(`hsl(${hue}, 70%, ${18 + r * 14}%)`) };
   }), [seed]);
-  return <group>{clouds.map((c, i) => <sprite key={i} position={c.pos} scale={[c.size, c.size, 1]}>
+  // Planets carry their language palette into nearby space.
+  const haze = useMemo(() => sim.planets.map(p => new THREE.Color(p.glow).multiplyScalar(.36)), [sim]);
+  const field = useRef<(THREE.Sprite | null)[]>([]);
+  useFrame(() => {
+    for (const [i, p] of sim.planets.entries()) {
+      const cloud = field.current[i]; if (!cloud) continue;
+      cloud.visible = Math.hypot(sim.ship.x - p.x, sim.ship.z - p.z) < 145;
+      if (cloud.visible) cloud.position.set(p.x, -12, p.z - 9);
+    }
+  });
+  return <group>{haze.map((color, i) => <sprite key={"h" + i} ref={el => { field.current[i] = el; }} scale={[130, 91, 1]}>
+    <spriteMaterial map={glow()} color={color} opacity={.38} {...additive} />
+  </sprite>)}{clouds.map((c, i) => <sprite key={i} position={c.pos} scale={[c.size, c.size, 1]}>
     <spriteMaterial map={glow()} color={c.color} opacity={.55} {...additive} />
   </sprite>)}</group>;
 }
@@ -758,7 +770,7 @@ export const GameScene = memo(function GameScene({ ctl, peers, color, hull, pale
     <pointLight position={[0, 4, 0]} intensity={3.2} decay={0} color="#ffe2b0" />
     <directionalLight position={[20, 60, 40]} intensity={.6} />
     <Stars radius={1100} depth={400} count={QUALITY[quality].stars} factor={9} fade speed={.6} />
-    <Nebula seed={seed} />
+    <Nebula seed={seed} sim={sim} />
     <group scale={SUN_R / 1.95}><Sun /></group>
     <Html center position={[0, SUN_R + 4, 0]} zIndexRange={[5, 0]} pointerEvents="none"><span className="orbit-label sun">{sim.universe.title}</span></Html>
     <OrbitLines sim={sim} />
