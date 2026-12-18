@@ -317,7 +317,7 @@ p.orbit-dock-readme { padding: 8px 10px; border-left: 2px solid rgba(159,232,255
   100% { opacity: 0; transform: translateX(-50%) translateY(-14px) scale(.98); }
 }
 @keyframes orbit-rule { from { transform: scaleX(0); opacity: 0; } }
-@media (max-width: 760px) { .orbit-banner { top: 56%; } .orbit-banner span { font-size: 10px; letter-spacing: .24em; } }
+@media (max-width: 760px) { .orbit-banner { top: 32%; } .orbit-banner span { font-size: 10px; letter-spacing: .24em; } }
 @media (prefers-reduced-motion: reduce) {
   .orbit-banner { animation: orbit-fade 2.6s steps(1, end) forwards; }
   .orbit-banner i, .orbit-score, .orbit-dead, .orbit-bar.low > div, .orbit-bar.ready > div { animation: none; }
@@ -371,3 +371,54 @@ p.orbit-dock-readme { padding: 8px 10px; border-left: 2px solid rgba(159,232,255
 .orbit-board .squad-invite button { padding: 8px; background: #25394e; border: 1px solid var(--o-line); border-radius: 6px; }
 .orbit-run-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 520px) { .orbit-run-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1080px) {
+  .orbit-actions { max-width: 34vw; }
+  .orbit-boss { width: 29vw; }
+  .orbit-log { top: calc(var(--o-gt) + 88px); }
+}
+@media (max-width: 760px) {
+  .orbit-actions { max-width: 55vw; }
+  .orbit-boss { top: calc(var(--o-gt) + 95px); width: calc(100vw - 32px); }
+  .orbit-top > .orbit-toasts.below-boss { padding-top: 32px; }
+  .orbit-boss ~ .orbit-tut:not(.sheet) { top: calc(var(--o-gt) + 138px); }
+  .orbit-top:has(.below-boss) ~ .orbit-status { top: calc(var(--o-gt) + 132px); }
+  .orbit-where { max-width: 40vw; }
+  .orbit-where strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .orbit-hud .orbit-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (pointer: coarse) and (min-height: 521px) {
+  .orbit-buttons { bottom: calc(var(--o-gb) + 148px); gap: 7px; }
+  .orbit-buttons button { width: clamp(46px, 7.1dvh, 66px); height: clamp(46px, 7.1dvh, 66px); }
+  .orbit-stick { width: 106px; height: 106px; bottom: calc(var(--o-gb) + 155px); }
+  .orbit-tilt { bottom: calc(var(--o-gb) + 273px); }
+  .orbit-card { bottom: var(--o-gb); z-index: 7; padding: 8px 10px; gap: 4px; max-height: 98px; overflow-y: auto; }
+  .orbit-card-head strong, .orbit-card-head span, .orbit-card-actions > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .orbit-card-head span { max-width: 32%; }
+  .orbit-card .orbit-card-actions { flex-wrap: nowrap; }
+  .orbit-card .orbit-card-actions > :last-child { display: block; min-width: 0; }
+  .orbit-card .orbit-card-actions > :not(:last-child) { flex-shrink: 0; }
+  .orbit-game:has(.orbit-card) .orbit-radar,
+  .orbit-game:has(.orbit-card) .orbit-hud :is(.orbit-meta, .orbit-readout, .orbit-combo) { display: none; }
+  .orbit-game:has(.orbit-card) .orbit-hud {
+    bottom: calc(var(--o-gb) + 100px); width: auto; right: var(--o-gr);
+    grid-template-columns: 1fr 1fr; padding: 6px 10px; gap: 18px;
+  }
+  .orbit-card:not(.comet) p, .orbit-card:not(.comet) .orbit-facts { display: none; }
+  .orbit-card-actions { gap: 4px; }
+  .orbit-card-actions .orbit-primary, .orbit-card-actions .orbit-ghost { padding: 7px; font-size: 11px; }
+}
+@media (pointer: coarse) and (max-height: 520px) {
+  .orbit-card { top: calc(var(--o-gt) + 65px); bottom: auto; left: var(--o-gl); transform: none; max-width: 35vw; max-height: 36dvh; overflow: auto; }
+  .orbit-card .orbit-facts { display: none; }
+  .orbit-hud { width: 24vw; }
+  .orbit-stick { left: calc(var(--o-gl) + 25vw); width: 84px; height: 84px; }
+  .orbit-tilt { left: calc(var(--o-gl) + 26vw); bottom: calc(var(--o-gb) + 100px); }
+  .orbit-buttons { right: calc(var(--o-gr) + 88px); }
+  .orbit-radar { width: 80px; height: 80px; }
+  .orbit-buttons button { width: clamp(44px, 6.6vw, 56px); height: clamp(44px, 6.6vw, 56px); }
+}
+
+.flight-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 5; }
+.flight-labels > span { position: absolute; top: 0; left: 0; }
+.flight-labels .orbit-float { transition: none; }
+.orbit-game.warping .flight-labels { visibility: hidden; }

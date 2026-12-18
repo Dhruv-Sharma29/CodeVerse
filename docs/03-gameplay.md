@@ -2,7 +2,7 @@
 
 ## The loop
 
-1. **Launch** from the lobby into the trending hub.
+1. **Launch** into the trending hub or select a GitHub username, profile URL or occupied universe under **Destination**.
 2. **Fly** between repository planets, **collect commits** from their gold satellites, and **fight** alien waves.
 3. **Charge** the supernova with commits and kills, then unleash it.
 4. **Find the gate** on the outer rim and **hyperjump** into any GitHub user's or organization's universe. Your score, kills, charge and commits come with you.
@@ -20,13 +20,34 @@ close to it.
 
 ## Ships
 
-Choose a hull and colour in the lobby hangar. Other pilots see your choice.
+Use the arrows to compare hulls in the hangar. Drag the preview to rotate the ship and select a paint colour. Other pilots see your choice.
 
 | Hull | Hull points | Cruise / boost speed | Fire interval | Weapon |
 |---|---|---|---|---|
-| **Dart** | 100 | 46 / 74 | 0.13 s | Twin blasters, 1 damage |
-| **Wasp** | 70 | 58 / 90 | 0.085 s | Twin blasters, 1 damage |
-| **Titan** | 160 | 38 / 60 | 0.30 s | Three-way spread, 2 damage per shot |
+| **Dart** | 100 | 46 / 74 | 0.13 s | Paired bolts every third volley |
+| **Wasp** | 70 | 58 / 90 | 0.085 s average | Three quick pulses followed by a recovery |
+| **Titan** | 160 | 38 / 60 | 0.30 s | Three heavy bolts that tighten into a narrower spread |
+| **Kestrel** | 80 | 55 / 86 | 0.18 s | Paired cannons |
+| **Echo** | 125 | 42 / 68 | 0.21 s | Wide three-bolt spread |
+
+**Dash** with **X**, the left bumper or the touch button. You are invulnerable for 0.16 seconds and can dash again after three seconds.
+Chain alien kills within three seconds to add 10 points per successive kill, up to 40 bonus points per kill.
+Taking damage breaks the chain. Supernova kills do not build combos.
+
+## Galaxy map and pilot record
+
+Open **Map** or press **G** unless you reassigned that key. Search by repository or language,
+select a planet and choose **Set route**. Follow the arrow to the moving target. Dock for protection
+while browsing. The map shows the next available mission, and **Clear route** removes the marker.
+
+Each repository awards 15 XP for discovery, 25 for docking, 30 for collecting a commit and 30 for
+clearing an issue rock. Each reward is available once per repository ID. Trending uses a name hash
+when GitHub omits the ID. Issue rocks and satellite pickups only change the game.
+
+Earn 5 XP per regular kill, 80 per mothership, 25 per cleared wave and 100 for a daily challenge or squad hunt.
+Every 150 XP raises your pilot level. Levels 2 through 5 unlock Pearl paint, Kestrel, Solar paint and Echo,
+in that order. Select your level in the hangar to see six badges and progress. Clearing browser storage
+removes this record.
 
 Hulls repair only between waves: 8% of the hull per second, four seconds after the last hit, once no alien is left, and respawn
 near the sun 2.6 seconds after being destroyed. Shots get a light aim assist when already within
@@ -45,7 +66,7 @@ only for the pilot running the aliens; everyone else can still grab planets.
 | **Saucer** | Every wave | Circles you at range and fires leading shots | 3 | 100 |
 | **Hunter** | From wave 2 | Rams you for 15 damage | 1 | 60 |
 | **Swarmer** | Packs of six from wave 3 | Weaves toward you; pops on contact for 8 damage | 1 | 40 |
-| **Mothership** | Every fifth wave | Orbits at range, fires rings of 16 shots (faster below half health), launches swarmers | 40 + 3 × wave | 1,500 |
+| **Mothership** | Every fifth wave | Shows its aim before firing. Each third of its hull changes the pattern from a 16-shot ring to a seven-shot fan to 14-shot crossfire. Launches swarmers | 40 + 3 × wave | 1,500 |
 | **Bug** | Every third wave, only in universes whose repos have 100+ open issues between them (two from wave 9 with 2,000+) | Never shoots. Keeps 30 units from pilots and every 1.2 s heals the most damaged alien within 28 units by 1 hit (3 for a mothership), with a teal beam you can see | 4 | 250 |
 
 Bugs come from real data: the trending hub's list has no issue counts, so it has no bugs (or issue rocks);
@@ -69,7 +90,7 @@ being shot down costs one level of a random perk you have.
 
 Clearing a wave offers three upgrades; pick one with a click or tap, or **7**, **8** or **9**. The game
 doesn't pause, and the offer stays until you take one. Unclaimed upgrades stack up: clear more waves
-without picking and they wait in line, oldest first, with a count of how many more are waiting. Each perk stacks to level 3,
+without picking and they wait in line, oldest first, with a count of how many more are waiting. Perks reach level 3 except Commit magnet, which reaches level 2,
 and perks carry through hyperjumps along with your score.
 
 | Perk | Each level |
@@ -78,6 +99,8 @@ and perks carry through hyperjumps along with your score.
 | **Tractor beam** | Grab from 25% farther, throw 20% harder |
 | **Nova capacitor** | Supernova charges 30% faster |
 | **Hull plating** | +20% hull, and a full repair when taken |
+| **Thruster reset** | 15% shorter dash cooldown |
+| **Commit magnet** | 35% greater pickup range |
 | **Afterburner** | 8% more thrust and top speed |
 
 The mothership can't be grabbed. Planets, supernovas and blasts deal it a capped 12 damage, at most
@@ -142,16 +165,16 @@ of the gate it entered.
 Everyone in the same universe flies together. Ships, shots, thrown planets, supernovas and aliens are
 shared.
 
-- **Dogfights, always on.** There is no peace mode: every pilot in a universe can shoot every other
-  pilot. 8 damage per shot (16 for the Titan), 45 from a supernova. Shooting someone down gives +300
+- **Squads.** In the hangar select **Squad**, then **Create squad**. Share the link and launch into the same public universe. Squadmates appear on the radar and map. Finish a mothership with at least two squad members alive and every surviving member earns 100 XP. Kill points go to the pilot who landed the final hit.
+- **Dogfights.** Squadmates are protected from each other’s guns and novas. Rival attacks deal 8 damage per shot (16 for the Titan), 45 from a supernova. Shooting someone down gives +300
   and a dogfight win, and the whole universe sees it in the kill feed. Respawning gives a short
   shield, so nobody can be farmed at the spawn point.
-- **Invite links.** `/?u=<login>` opens that universe directly; the lobby shows it behind the title
-  and the launch button names it. The address bar follows you through hyperjumps, so copying it
+- **Invite links.** `/?u=<login>` preselects the destination and preloads its data.
+  The simulation starts when you launch. The address bar follows you through hyperjumps, so copying it
   shares the universe you are in. A bad or rate-limited link falls back to the trending hub and says
   why.
 - **End of run.** **Leave** opens a summary card first: score (with "New best" when it beats your best in
-  that universe, kept in this browser), best wave, aliens downed, commits, dogfight wins, times downed,
+  that universe, kept in this browser), XP earned, best combo, best wave, aliens downed, commits, dogfight wins, times downed,
   what downed you most and time flown, plus the invite link to that universe with **Copy link** and, where
   the browser offers it, **Share**. The ship holds still behind a shield while the card is open; **Keep
   flying** (or Esc) closes it, **Leave** leaves.
@@ -211,7 +234,7 @@ leaves, new ones turn up.
   time. Tilt angles: 3° dead zone, full speed at 18°.
 - **Full screen.** **Full screen** in the HUD, or **F** on a keyboard. Phones go full screen
   automatically on Launch where the browser allows it. iPhone Safari has no full-screen API for web
-  pages, so the lobby suggests **Share → Add to Home Screen**; the installed game opens full screen.
+  pages, so the hangar’s Controls menu suggests **Share → Add to Home Screen**; the installed game opens full screen.
 - **Any window size.** The game fills the window or the screen and re-lays-out on resize; short
   screens (phones in landscape, small laptop windows) get a compact HUD.
 
@@ -229,7 +252,7 @@ with no server state.
 
 ## Leaderboards
 
-The lobby shows two boards, top five each:
+The hangar’s **Leaderboard** opens two boards, top five each:
 
 - **All-time best:** the most points earned in one run (one connection, across hyperjumps).
 - **Today in the daily challenge's universe:** the most points earned inside that universe today (UTC).

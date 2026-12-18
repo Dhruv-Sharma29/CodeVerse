@@ -2,27 +2,24 @@
 
 ### Fly through GitHub, together.
 
-![The Orbit lobby: the trending universe circling behind the title, the ship hangar, and the dogfights switch](docs/images/lobby.jpg)
+![Orbit hangar with a Dart, paint selection and the launch destination](docs/images/hangar.jpg)
 
 > Repositories are planets, recent commits are satellites you collect, and every GitHub account is
-> a universe. Launch into the trending hub, find the hyperjump gate on the outer rim, type any
-> username, and warp into their universe, with whoever else is flying there.
+> a universe. Choose the trending hub or a GitHub profile in the hangar.
+> Use the hyperjump gate to visit another universe with whoever else is flying there.
 
 *Why a game:* the earlier CodeVerse explorer turned GitHub into a planetary system you could look
 at. Looking is passive and solo. The same real data gets more interesting when it is a place you
 fly through, where you can grab a repository and throw it, and where other people are flying too.
 
-**Status: live and multiplayer, on free hosting.** **[Play it at codeverse-orbit.vercel.app](https://codeverse-orbit.vercel.app).**
-All-time and daily leaderboards checked by the relay, settings for graphics, colour-blind colours and keys, a two-second hyperjump tunnel,
-planet docking with contributor hyperjumps, meteor storms, bounties, a hold-the-gate zone and a
-daily challenge, planets that behave by language with issue asteroids and star shields, three ships, four alien types with a boss every fifth wave, a gravity beam, commit-charged
-supernovas, dogfights between every pilot with a kill feed, a pilots board, emotes, pings,
-invite links, tilt-to-steer on phones, gamepad support, generated music, damage numbers, full screen on laptops and phones, a hyperjump gate that moves,
-and a comet that links to the creator. The website is on Vercel; the multiplayer relay is on Render,
-kept warm during waking hours in India. The original explorer is still at
-[`/explorer/`](https://codeverse-orbit.vercel.app/explorer/).
+**Play locally** to try the redesigned hangar and flight controls. The [hosted game](https://codeverse-orbit.vercel.app) and [explorer](https://codeverse-orbit.vercel.app/explorer/) reflect the last deployment.
 
-**135 tests in `viewer/`, no network calls.** New here? **[`docs/01-getting-started.md`](docs/01-getting-started.md)**.
+- **Pick a ship.** Drag to rotate the preview. Earn XP to unlock two more ships and two paints. Select your level to see achievements saved in this browser.
+- **Explore.** Open **Map** with **G** to search by language or repository, select a mission and set a route to a moving planet.
+- **Fight.** Dash with **X**, chain kills and dodge the mothership’s three firing patterns every fifth wave.
+- **Fly together.** Choose **Squad** and share the invite. Squadmates can take on the boss together without damaging each other. The universe stays public.
+
+**155 viewer tests** run locally without external services. Start with [Getting started](docs/01-getting-started.md).
 Full design record in [`docs/`](docs/README.md); everything the build got wrong on the way is in
 [`docs/10-implementation-notes.md`](docs/10-implementation-notes.md); everything *not* done, and
 whether that was a constraint or a choice, is in [`REMAINING.md`](REMAINING.md).
@@ -30,7 +27,7 @@ whether that was a constraint or a choice, is in [`REMAINING.md`](REMAINING.md).
 ```console
 $ cd viewer && npm install --legacy-peer-deps
 $ npm run dev                                   # game at :5173, explorer at :5173/explorer/, relay included
-$ npm test                                      # 135 tests, no network
+$ npm test                                      # 155 tests, including local relay sockets
 $ npm run build && npm start                    # production server with the relay on :4173
 $ npm run relay                                 # the relay on its own (what Render runs)
 $ npm run check:relay -- https://codeverse-relay.onrender.com   # test a deployed relay end to end
@@ -58,19 +55,16 @@ close. The planets are the explorer's shader worlds, lit from the central sun.
 
 `viewer/src/game/sim.ts` is a plain module with no React and no three.js: ships, aliens, bullets,
 planets, the gate, the comet, supernovas and dogfights. The 3D scene reads it every frame and draws
-it with instanced meshes; the UI samples it ten times a second. Because it is plain code, the rules
-run identically in the browser and in Node, and the 13 simulation tests exercise the real thing
-rather than a mock of it.
+it with instanced meshes. The UI samples it ten times a second. The Node tests run the same simulation as the browser.
 
 ## Multiplayer without a game server
 
 The relay (`viewer/server/multiplayer.mjs`) validates and forwards messages between pilots in the
-same universe and holds no game state. Ships, shots, thrown planets, supernovas, kills and emotes are
-shared; aliens are simulated by each pilot. Rooms are per universe, up to 24 pilots, with size and
-rate limits, an origin allow-list, and heartbeats.
+same universe. One pilot hosts the alien simulation. When the host leaves, another pilot takes over
+from the latest snapshot. Rooms hold up to 24 pilots. The relay checks message sizes, rates and origins.
 
-**Invite links and pings.** `/?u=torvalds` opens straight into that universe (it is shown behind the
-lobby, too), and the address bar follows you through hyperjumps, so copying it shares the universe
+**Invite links and pings.** `/?u=torvalds` selects that destination in the hangar.
+The address bar follows you through hyperjumps, so copying it shares the universe
 you are in. Press **P** to drop a ping everyone in the universe sees, labelled
 from what is there: Danger, a planet's name, the gate, the comet, or Here.
 
@@ -79,19 +73,17 @@ every three minutes, and the comet crosses on a new random path every two. Both 
 the universe name and the current time window, so every pilot computes the same answer without
 asking anyone.
 
-## There is no peace mode
+## Dogfights and squads
 
-Every pilot in a universe can shoot every other pilot. Each pilot owns their own ship: whoever gets
+Shots and supernovas damage rival pilots. Each pilot owns their ship. Whoever gets
 hit detects it and applies the damage, and when shot down announces who won. The winner's client
 credits itself +300 and a dogfight win, and the whole universe sees it in the kill feed. Respawning
 gives a short shield, so nobody can be farmed at the spawn point.
 
 ## What I would not trust
 
-- **Scores are self-reported.** A modified client can claim any score or any kill. Nothing is stored
-  or ranked, which is the only reason that is acceptable.
-- **Two pilots fight different aliens.** "We beat wave 10 together" is true for the dogfights and the
-  thrown planets, not for the waves.
+- **Scores are self-reported.** The relay checks score growth, speed and hull before ranking a run. Modified clients can still ignore hits.
+- **Squads are public.** A squad code groups friendly pilots and provides no access control.
 - **The gate and the comet trust your clock.** A clock that is minutes off shows them in the old place.
 - **The free relay can still sleep.** GitHub can delay scheduled runs, and outside 07:30–00:29 IST
   the first pilot waits up to a minute while it wakes. The game says so instead of looking broken.
@@ -119,9 +111,7 @@ every time it runs. The asteroid belt re-scattered itself ten times a second for
 hit detect the hit keeps the relay a dumb forwarder and makes hits match what the victim saw on
 their own screen.
 
-**What that costs.** Trust. A modified client can ignore damage. That is acceptable only because
-nothing is stored or ranked, and it is the reason leaderboards are on the "choice, not done" list in
-[`REMAINING.md`](REMAINING.md).
+**What that costs.** A modified client can ignore damage. Treat the leaderboards as friendly competition.
 
 ### 3. World events come from a seed, not a message
 
@@ -167,6 +157,5 @@ Start at [`docs/README.md`](docs/README.md) for the reading order. Highlights:
 ## Scope (v1)
 
 Public GitHub data, desktop and touch browsers with WebGL, up to 18 planets and 24 pilots per
-universe, one relay process. Accounts, persistent scores, shared alien waves and free-text chat are
-explicit non-goals — see the [charter](docs/00-charter.md) for why each one follows from keeping the
-relay stateless and the hosting free.
+universe, one relay process. Pilot records live in browser storage. See the [charter](docs/00-charter.md)
+for scope and the [remaining work](REMAINING.md) for testing and hosting limits.

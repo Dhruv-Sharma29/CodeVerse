@@ -24,9 +24,13 @@ A client is in at most one room. Joining another room leaves the previous one.
 | Dogfight kill announcements, emotes, pings | |
 | Held and flung planets (10 Hz while active) | Tutorial progress |
 | Supernovas, explosions | Particles and effects |
-| Name, colour, hull | |
+| Name, colour, hull, squad | XP, badges and discovery history |
 
 The gate and the comet need no messages: every client computes them from the room name and the clock.
+
+## Squads
+
+The fragment `#squad=0123abcd` adds a squad to a public invite. The relay accepts eight lowercase hex digits, otherwise it assigns the empty string. The code is visible to peers. Pilots with the same nonempty code ignore each other’s shots and novas, and the relay rejects friendly kill claims. A confirmed mothership death triggers the hunt reward locally for surviving teammates when at least two are alive. The host handles guest hits immediately and guests use the confirmed death in the snapshot.
 
 ## Shared aliens
 
@@ -62,7 +66,7 @@ All messages are JSON objects with a `t` field.
 
 | `t` | Fields | Effect |
 |---|---|---|
-| `join` | `room`, `name`, `color`, `hull` | Enter a room. Replies `welcome`; others get `joined`. |
+| `join` | `room`, `name`, `color`, `hull`, `squad` | Enter a room. Replies `welcome`; others get `joined`. |
 | `state` | `x`, `z`, `a`, `vx`, `vz`, `hp`, `s` (score), `k` (dogfight wins) | Ship state, relayed as `state` |
 | `shot` | `x`, `z`, `a`, `d` (damage 1 or 2) | Relayed as `shot` |
 | `killed` | `by` | Sent by a pilot who was shot down in a dogfight; relayed to the whole room (sender included) as `killed` with `id` and `by`, only if `by` is in the room |
@@ -71,7 +75,7 @@ All messages are JSON objects with a `t` field.
 | `grab` | `planet`, `x`, `z`, `vx`, `vz`, `held` | Planet throw, relayed as `grab` |
 | `nova` | `x`, `z` | Relayed as `nova` |
 | `boom` | `x`, `z` | Relayed as `boom` |
-| `aliens` | `w` (wave), `a`, `b`, `d` (flat number lists, see below) | From the host only; relayed as `aliens`. `a`: `[id, kind, x, z, vx, vz, hp, max, shield]` per alien (at most 60); `b`: `[x, z, vx, vz, life]` per new alien shot (at most 48); `d`: `[id, kind, by, charge]` per death (at most 60). Kinds: 0 saucer, 1 hunter, 2 swarmer, 3 mothership, 4 bug (each client draws a bug's healing beam from the same rule the host heals by) |
+| `aliens` | `w` (wave), `a`, `b`, `d`, optional `wind` (flat number lists, see below) | From the host only; relayed as `aliens`. `a`: `[id, kind, x, z, vx, vz, hp, max, shield]` per alien (at most 60); `b`: `[x, z, vx, vz, life]` per new alien shot (at most 48); `d`: `[id, kind, by, charge]` per death (at most 60). Each warning in `wind` is `[id, phase, angle in milliradians, remaining milliseconds]` with at most 60 warnings. Kinds: 0 saucer, 1 hunter, 2 swarmer, 3 mothership, 4 bug (each client draws a bug's healing beam from the same rule the host heals by) |
 | `ahit` | `h`: `[alienId, damage]` pairs, at most 40 (damage −1: it rammed you) | Sent to the host alone, as `ahit` with the sender's `id` |
 | `away` | `on` (the tab is hidden) | Not relayed. A hidden host hands the aliens to a visible pilot; a visible pilot takes them from a hidden host |
 | `rooms` | — | Replies with `rooms`; allowed before joining (the lobby uses it) |
@@ -80,9 +84,9 @@ All messages are JSON objects with a `t` field.
 
 | `t` | Fields |
 |---|---|
-| `welcome` | `id`, `room`, `peers: [{ id, name, color, hull, state }]`, `host` (who runs the aliens) |
+| `welcome` | `id`, `room`, `squad`, `peers: [{ id, name, color, hull, squad, state }]`, `host` (who runs the aliens) |
 | `host` | `id`: the new host, after the old one left |
-| `joined` | `id`, `name`, `color`, `hull` |
+| `joined` | `id`, `name`, `color`, `hull`, `squad` |
 | `left` | `id` |
 | `state`, `shot`, `grab`, `nova`, `boom`, `emote`, `ping` | The sender's fields plus `id` |
 | `killed` | `id` (shot down), `by` (winner) |
@@ -99,7 +103,7 @@ All messages are JSON objects with a `t` field.
 | Connections per server | 400 |
 | Names | Letters, digits, space, `_ . -`; at most 18 characters; default `Pilot` |
 | Colours | `#rrggbb`, otherwise `#74e2ff` |
-| Hulls | `dart`, `wasp` or `titan`, otherwise `dart` |
+| Hulls | `dart`, `wasp`, `titan`, `kestrel` or `echo`, otherwise `dart` |
 | Numbers | Finite, clamped, rounded to two decimals |
 | Liveness | Ping every 20 s; silent connections are closed |
 | One pilot per browser | Joins carry a pilot id kept in the browser. A newer connection with the same id replaces the old one at once (a dropped connection not yet timed out, or the game open in another tab), so nobody sees a frozen double; the replaced tab stops reconnecting and says so |
@@ -112,7 +116,7 @@ re-sends its last `join` after reconnecting.
 
 ## Dogfights
 
-There is no peace mode: a shot or supernova from any other pilot in the room can damage you. Each
+Shots and supernovas from pilots outside your squad can damage you. Each
 client owns its own ship: the pilot who gets hit detects the hit and applies the damage, and when
 shot down announces `killed` with the winner's id. The winner's client then credits itself +300
 score and a dogfight win. The respawn shield blocks damage for a few seconds after respawning.
@@ -138,7 +142,7 @@ or throw any planet in its room. For the leaderboards the relay checks every `st
 
 - **Score growth:** a budget of 80 points a second, with bursts up to 4,000 (a mothership, a
   daily reward). A larger jump fails.
-- **Speed:** above 130 fails (boost tops out near 95).
+- **Speed:** above 130 fails (dash speed is 116).
 - **Hull:** above the hull's maximum with full hull plating (160%) fails.
 
 A pilot who fails is still relayed but is left off the boards for the rest of the connection.

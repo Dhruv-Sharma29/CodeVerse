@@ -41,11 +41,15 @@ Both pages are separate Rollup inputs (`vite.config.ts`), so neither loads the o
 |---|---|
 | `sim.ts` | Pure simulation: universe creation, ships, aliens, bullets, planets, gate, supernova. No React, no three.js. Covered by `tests/orbitSim.test.mjs`. |
 | `GameScene.tsx` | React Three Fiber scene. Reads the simulation every frame and draws it with instanced meshes, particles and sprites. Also the lobby's ship preview. |
-| `OrbitGame.tsx` | UI: lobby, HUD, radar, dialogs, input, sound, networking glue. |
+| `Hangar.tsx` | Ship, paint, callsign, destination, daily challenge and leaderboard controls. |
+| `FlightDeck.tsx` | Galaxy map, routes, squad invitations and pilot record. |
+| `career.ts` | XP, milestones, badges, mission selection and unlock rules. |
+| `airframe.ts` | Shared hull geometry and paint colours for the preview and flight. |
+| `OrbitGame.tsx` | Coordinates launch, HUD, radar, dialogs, input, sound and networking. |
 | `Tutorial.tsx` | First-flight lessons and the controls sheet. |
 | `universe.ts` | Builds a universe from trending or a GitHub account. |
 | `net.ts` | WebSocket client with reconnection backoff. |
-| `game.css` | All game styles. |
+| `game.css`, `hangar.css`, `flightDeck.css` | Flight HUD, launch screen and navigation panels. |
 
 The planets themselves are the explorer's shader worlds from `src/scene/World.tsx`, lit from the
 central sun in the game.
@@ -79,7 +83,7 @@ The same middlewares are mounted in Vite's dev and preview servers (`vite.config
 
 | Decision | Why | Trade-off |
 |---|---|---|
-| Client-side aliens | No game server to run or pay for; the relay stays stateless | Pilots in one universe fight different waves |
+| Pilot-hosted aliens | All pilots in a room share a wave | The simulation depends on the host’s frame rate and connection |
 | Gate position from clock + room seed | Everyone agrees with no server state | Depends on roughly correct clocks |
 | One relay process, rooms in memory | Simple, fast, no infrastructure | No horizontal scaling; restart drops rooms |
 | Reusing the explorer's planet shaders | Strongest visuals already existed | Game and explorer share `src/scene/` |

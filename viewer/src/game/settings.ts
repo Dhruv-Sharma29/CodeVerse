@@ -55,8 +55,8 @@ export function resolveQuality(q: QualitySetting, device: { touch: boolean; core
 }
 /** What each quality level changes in the renderer. */
 export const QUALITY = {
-  high: { dpr: [1, 2] as [number, number], antialias: true, stars: 9000, belt: 380 },
-  low: { dpr: [1, 1] as [number, number], antialias: false, stars: 2500, belt: 140 },
+  high: { dpr: [1, 2] as [number, number], antialias: true, stars: 9000, belt: 380, particles: 1400 },
+  low: { dpr: [1, 1] as [number, number], antialias: false, stars: 2500, belt: 140, particles: 460 },
 };
 
 export type PaletteId = "standard" | "colorblind";

@@ -201,7 +201,7 @@ function AsteroidBelt({ sim, count }: { sim: Sim; count: number }) {
   </instancedMesh></group>;
 }
 
-function Planets({ sim }: { sim: Sim }) {
+function Planets({ sim, low }: { sim: Sim; low: boolean }) {
   const groups = useRef<(THREE.Group | null)[]>([]), rings = useRef<(THREE.Mesh | null)[]>([]);
   useFrame(() => {
     sim.planets.forEach((p, i) => {
@@ -212,11 +212,10 @@ function Planets({ sim }: { sim: Sim }) {
     });
   });
   return <>{sim.planets.map((p, i) => <group key={p.repo.id + ":" + i} ref={el => { groups.current[i] = el; }}>
-    <World repo={p.repo} radius={p.R} sunAtOrigin />
+    <World lowDetail={low} repo={p.repo} radius={p.R} sunAtOrigin />
     <mesh ref={el => { rings.current[i] = el; }} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
       <ringGeometry args={[p.R * 1.25, p.R * 1.4, 6]} /><meshBasicMaterial color="#74e2ff" {...additive} opacity={.8} side={THREE.DoubleSide} />
     </mesh>
-    <Html center position={[0, p.R + 2.2, 0]} zIndexRange={[5, 0]} pointerEvents="none"><span className="orbit-label">{p.repo.name}</span></Html>
   </group>)}</>;
 }
 
@@ -408,22 +407,63 @@ function RemoteShip({ sim, peer }: { sim: Sim; peer: Peer }) {
   </group>;
 }
 
-/** Floating combat text: damage numbers and points, rising and fading where they happened. */
-const FLOAT_POOL = 24;
-function Floats({ sim }: { sim: Sim }) {
-  const groups = useRef<(THREE.Group | null)[]>([]), labels = useRef<(HTMLSpanElement | null)[]>([]);
-  useFrame(() => {
-    for (let i = 0; i < FLOAT_POOL; i++) {
-      const g = groups.current[i], f = sim.floats[i], el = labels.current[i]; if (!g) continue;
-      g.visible = !!f; if (!f || !el) continue;
-      g.position.set(f.x, 3 + f.t * 7, f.z);
+/** One overlay instead of a separate Html root and frame callback for each marker.
+ * Offscreen planets and unused combat labels do no layout work. */
+const FLOAT_POOL = 24, PING_POOL = 12;
+function FlightLabels({ sim }: { sim: Sim }) {
+  const canvas = useThree(state => state.gl.domElement);
+  const pool = useRef<HTMLSpanElement[]>([]);
+  const point = useMemo(() => new THREE.Vector3(), []);
+  useLayoutEffect(() => {
+    const layer = document.createElement("div");
+    layer.className = "flight-labels";
+    layer.setAttribute("aria-hidden", "true");
+    pool.current = Array.from({ length: sim.planets.length + FLOAT_POOL + PING_POOL }, (_, i) => {
+      const el = document.createElement("span");
+      el.className = i < sim.planets.length ? "orbit-label" : i < sim.planets.length + FLOAT_POOL ? "orbit-float" : "orbit-ping";
+      if (i < sim.planets.length) el.textContent = sim.planets[i].repo.name;
+      el.hidden = true;
+      layer.appendChild(el);
+      return el;
+    });
+    canvas.parentElement?.appendChild(layer);
+    return () => { layer.remove(); pool.current = []; };
+  }, [canvas, sim]);
+  useFrame(({ camera, size }) => {
+    camera.updateMatrixWorld();
+    function place(el: HTMLSpanElement, x: number, y: number, z: number) {
+      point.set(x, y, z).project(camera);
+      const hidden = Math.abs(point.z) > 1 || Math.abs(point.x) > 1.2 || Math.abs(point.y) > 1.1;
+      if (el.hidden !== hidden) el.hidden = hidden;
+      if (hidden) return;
+      el.style.transform = `translate(${(1 + point.x) * size.width / 2}px, ${(1 - point.y) * size.height / 2}px) translate(-50%, -50%)`;
+    }
+    let i = 0;
+    const planets = pool.current.length - FLOAT_POOL - PING_POOL;
+    if (planets < 0) return;
+    for (; i < planets; i++) {
+      const p = sim.planets[i];
+      if (p) place(pool.current[i], p.x, p.R + 2.2, p.z);
+      else pool.current[i].hidden = true;
+    }
+    for (let j = 0; j < FLOAT_POOL; j++) {
+      const el = pool.current[i++], f = sim.floats[j];
+      if (!f) { if (!el.hidden) el.hidden = true; continue; }
+      place(el, f.x, 3 + f.t * 7, f.z);
       if (el.textContent !== f.text) el.textContent = f.text;
-      el.style.color = f.color; el.style.opacity = String(Math.max(0, 1 - f.t / .9));
+      el.style.color = f.color;
+      el.style.opacity = String(Math.max(0, 1 - f.t / .9));
+    }
+    for (let j = 0; j < PING_POOL; j++) {
+      const el = pool.current[i++], p = sim.pings[j];
+      if (!p) { if (!el.hidden) el.hidden = true; continue; }
+      place(el, p.x, 19.5, p.z);
+      const text = p.label + " · " + p.name;
+      if (el.textContent !== text) el.textContent = text;
+      el.style.borderColor = p.color;
     }
   });
-  return <>{Array.from({ length: FLOAT_POOL }, (_, i) => <group key={i} ref={el => { groups.current[i] = el; }} visible={false}>
-    <Html center zIndexRange={[6, 0]} pointerEvents="none"><span ref={el => { labels.current[i] = el; }} className="orbit-float" /></Html>
-  </group>)}</>;
+  return null;
 }
 
 /** Real-data extras around planets: issue asteroids, star-shield pickups and an activity glow. */
@@ -489,9 +529,8 @@ function Meteors({ sim }: { sim: Sim }) {
 }
 
 /** Ping markers: a light beam, a pulsing ring and a label, drawn from a fixed pool. */
-const PING_POOL = 12;
 function Pings({ sim }: { sim: Sim }) {
-  const groups = useRef<(THREE.Group | null)[]>([]), rings = useRef<(THREE.Mesh | null)[]>([]), labels = useRef<(HTMLSpanElement | null)[]>([]);
+  const groups = useRef<(THREE.Group | null)[]>([]), rings = useRef<(THREE.Mesh | null)[]>([]);
   useFrame(({ clock }) => {
     for (let i = 0; i < PING_POOL; i++) {
       const g = groups.current[i], p = sim.pings[i]; if (!g) continue;
@@ -501,14 +540,11 @@ function Pings({ sim }: { sim: Sim }) {
       const ring = rings.current[i];
       if (ring) { ring.scale.setScalar(pulse); const m = ring.material as THREE.MeshBasicMaterial; m.opacity = Math.min(1, left) * (1.5 - pulse * .5); m.color.set(p.color); }
       g.children.forEach(ch => { const m = (ch as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined; if (m && ch !== ring && "color" in m) m.color.set(p.color); });
-      const el = labels.current[i];
-      if (el) { const t = `${p.label} · ${p.name}`; if (el.textContent !== t) el.textContent = t; el.style.borderColor = p.color; }
     }
   });
   return <>{Array.from({ length: PING_POOL }, (_, i) => <group key={i} ref={el => { groups.current[i] = el; }} visible={false}>
     <mesh position={[0, 9, 0]}><cylinderGeometry args={[.25, .9, 18, 12, 1, true]} /><meshBasicMaterial {...additive} opacity={.45} side={THREE.DoubleSide} /></mesh>
     <mesh ref={el => { rings.current[i] = el; }} rotation={[-Math.PI / 2, 0, 0]} position={[0, .2, 0]}><ringGeometry args={[2.2, 2.7, 40]} /><meshBasicMaterial {...additive} side={THREE.DoubleSide} /></mesh>
-    <Html center position={[0, 19.5, 0]} zIndexRange={[6, 0]} pointerEvents="none"><span ref={el => { labels.current[i] = el; }} className="orbit-ping" /></Html>
   </group>)}</>;
 }
 
@@ -689,14 +725,13 @@ function Bullets({ sim, palette }: { sim: Sim; palette: Palette }) {
   </>;
 }
 
-function Particles({ sim }: { sim: Sim }) {
-  const max = 1400;
+function Particles({ sim, max }: { sim: Sim; max: number }) {
   const geo = useMemo(() => {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(max * 3), 3));
     g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(max * 3), 3));
     return g;
-  }, []);
+  }, [max]);
   useFrame(() => {
     const pos = geo.attributes.position as THREE.BufferAttribute, col = geo.attributes.color as THREE.BufferAttribute;
     const n = Math.min(max, sim.particles.length);
@@ -704,7 +739,10 @@ function Particles({ sim }: { sim: Sim }) {
       const p = sim.particles[i], f = Math.max(0, p.life / p.max) * 1.6;
       pos.setXYZ(i, p.x, p.y, p.z); col.setXYZ(i, p.r * f, p.g * f, p.b * f);
     }
-    geo.setDrawRange(0, n); pos.needsUpdate = col.needsUpdate = true;
+    geo.setDrawRange(0, n);
+    if (n) for (const attr of [pos, col]) {
+      attr.clearUpdateRanges(); attr.addUpdateRange(0, n * 3); attr.needsUpdate = true;
+    }
   });
   return <points geometry={geo} frustumCulled={false}>
     <pointsMaterial size={.9} map={glow()} vertexColors sizeAttenuation {...additive} />
@@ -763,6 +801,7 @@ function Beam({ sim }: { sim: Sim }) {
 
 export const GameScene = memo(function GameScene({ ctl, peers, color, hull, palette, quality }: { ctl: Control; peers: Peer[]; color: string; hull: HullId; palette: Palette; quality: "high" | "low" }) {
   const sim = ctl.sim;
+  useLayoutEffect(() => { sim.particleLimit = QUALITY[quality].particles; }, [sim, quality]);
   const seed = useMemo(() => seedFor(sim.universe.room), [sim]);
   return <>
     <color attach="background" args={["#03040c"]} />
@@ -775,14 +814,13 @@ export const GameScene = memo(function GameScene({ ctl, peers, color, hull, pale
     <Html center position={[0, SUN_R + 4, 0]} zIndexRange={[5, 0]} pointerEvents="none"><span className="orbit-label sun">{sim.universe.title}</span></Html>
     <OrbitLines sim={sim} />
     <AsteroidBelt sim={sim} count={QUALITY[quality].belt} />
-    <Planets sim={sim} />
+    <Planets sim={sim} low={quality === "low"} />
     <Satellites sim={sim} />
     <Portal ctl={ctl} />
     <Comet sim={sim} />
     <Pings sim={sim} />
     <Meteors sim={sim} />
     <PlanetExtras sim={sim} />
-    <Floats sim={sim} />
     <DockFx ctl={ctl} />
     <LocalShip ctl={ctl} color={color} hull={hull} />
     {peers.map(p => <RemoteShip key={p.id} sim={sim} peer={p} />)}
@@ -790,11 +828,12 @@ export const GameScene = memo(function GameScene({ ctl, peers, color, hull, pale
     <FireWarnings sim={sim} palette={palette} />
     <Bullets sim={sim} palette={palette} />
     <Beam sim={sim} />
-    <Particles sim={sim} />
+    <Particles sim={sim} max={QUALITY[quality].particles} />
     <Flashes sim={sim} />
     <Novas sim={sim} />
     <HyperTunnel ctl={ctl} />
     <CameraRig ctl={ctl} />
+    <FlightLabels sim={sim} />
     <Driver ctl={ctl} />
   </>;
 });

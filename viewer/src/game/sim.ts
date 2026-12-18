@@ -192,7 +192,7 @@ export function createSim(universe: Universe) {
     portal: gateSpot(universe.room, edge, gateEpoch()),
     comet: cometAt(universe.room, edge, Date.now()), cometCaught: -1, nearComet: false,
     ship: { hull: "dart" as HullId, x: SPAWN.x, z: SPAWN.z, vx: 0, vz: 10, a: Math.PI / 2, hp: 100, inv: 2, dead: 0, fireCool: 0, gun: 1, volley: 0, dashLeft: 0, dashCool: 0, thrust: 0, lastHit: -9 },
-    aliens: [] as Alien[], bullets: [] as Bullet[], particles: [] as Particle[], flashes: [] as Flash[], novas: [] as Nova[],
+    aliens: [] as Alien[], bullets: [] as Bullet[], particles: [] as Particle[], particleLimit: 1400, flashes: [] as Flash[], novas: [] as Nova[],
     remotes: new Map<number, Remote>(),
     /** Local bot pilots while nobody else is here (see bots.ts). */
     bots: [] as Bot[],
@@ -236,7 +236,7 @@ function hex(c: string) { const n = parseInt(c.slice(1), 16); return [(n >> 16 &
 
 export function explode(sim: Sim, x: number, z: number, color: string, n = 36, size = 9) {
   const [r, g, b] = hex(color);
-  for (let i = 0; i < n && sim.particles.length < 1400; i++) {
+  for (let i = 0; i < n && sim.particles.length < sim.particleLimit; i++) {
     const a = Math.random() * TAU, v = 6 + Math.random() * 26, up = (Math.random() - .3) * 18;
     sim.particles.push({ x, y: 1, z, vx: Math.cos(a) * v, vy: up, vz: Math.sin(a) * v, life: .5 + Math.random() * .7, max: 1.2, r, g, b });
   }
@@ -403,7 +403,7 @@ export function step(sim: Sim, input: Input, dt: number, ev: SimEvent[]) {
   const now = Date.now(), phase = stormPhase(now);
   if (phase !== sim.stormPhase) { sim.stormPhase = phase; ev.push({ type: "storm", phase }); if (phase === "calm") sim.meteorsGone.clear(); }
   sim.meteors = stormMeteors(sim.universe.room, sim.edge, now).filter(m => !sim.meteorsGone.has(m.id));
-  if (Math.random() < .6 && sim.particles.length < 1300) { // sparkle trail
+  if (Math.random() < .6 && sim.particles.length < sim.particleLimit - 100) { // sparkle trail
     const c = sim.comet;
     sim.particles.push({ x: c.x + (Math.random() - .5) * 2, y: 1.5, z: c.z + (Math.random() - .5) * 2, vx: -c.vx * .4 + (Math.random() - .5) * 2, vy: (Math.random() - .5) * 2, vz: -c.vz * .4 + (Math.random() - .5) * 2, life: 1.4, max: 1.4, r: .75, g: .95, b: 1 });
   }
@@ -509,7 +509,7 @@ export function step(sim: Sim, input: Input, dt: number, ev: SimEvent[]) {
     s.thrust = s.dashLeft ? 2 : Math.min(1, ml) * (input.boost ? 1.6 : 1);
     s.x += s.vx * cruise; s.z += s.vz * cruise;
     // Engine trail in the hull's colour.
-    if (s.thrust > .15 && sim.particles.length < 1300) {
+    if (s.thrust > .15 && sim.particles.length < sim.particleLimit - 100) {
       const [r, g, b] = hex(hull.trail), bx = s.x - Math.cos(s.a) * 2.8, bz = s.z - Math.sin(s.a) * 2.8;
       sim.particles.push({ x: bx, y: 1.2, z: bz, vx: -Math.cos(s.a) * 8 + (Math.random() - .5) * 3, vy: 0, vz: -Math.sin(s.a) * 8 + (Math.random() - .5) * 3, life: .3 + s.thrust * .2, max: .5, r, g, b });
     }

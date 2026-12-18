@@ -90,11 +90,11 @@ const ringFragment = `
   }
 `;
 
-export function World({ repo, radius = 1, active = false, onClick, animate = true, sunAtOrigin = false }: {
+export function World({ repo, radius = 1, active = false, onClick, animate = true, lowDetail = false, sunAtOrigin = false }: {
   repo: Pick<Repository, "name" | "id" | "language" | "size" | "pushed_at" | "archived" | "stargazers_count" | "forks_count">;
   radius?: number; active?: boolean; onClick?: () => void; animate?: boolean;
   /** Light from a sun at the world origin (Orbit game) instead of the fixed key light. */
-  sunAtOrigin?: boolean;
+  sunAtOrigin?: boolean; lowDetail?: boolean;
 }) {
   const mesh = useRef<THREE.Mesh>(null);
   const style = useMemo(() => planetStyle(repo), [repo]);
@@ -106,11 +106,11 @@ export function World({ repo, radius = 1, active = false, onClick, animate = tru
   useFrame((_, delta) => { if (mesh.current && animate) mesh.current.rotation.y += delta * .025; });
   return <group scale={radius * (active && style.archived ? .58 : 1)} rotation={[.12, style.seed * 6, .15]}>
     <mesh ref={mesh} onClick={onClick ? e => { e.stopPropagation(); onClick(); } : undefined}>
-      <sphereGeometry args={[1, 64, 48]} />
+      <sphereGeometry args={lowDetail ? [1, 28, 20] : [1, 64, 48]} />
       <shaderMaterial vertexShader={vertex} fragmentShader={surface} uniforms={uniforms} />
     </mesh>
     <mesh scale={1.035} raycast={() => null}>
-      <sphereGeometry args={[1, 48, 32]} />
+      <sphereGeometry args={lowDetail ? [1, 24, 16] : [1, 48, 32]} />
       <shaderMaterial vertexShader={vertex} fragmentShader={atmosphere} uniforms={uniforms}
         transparent depthWrite={false} blending={THREE.AdditiveBlending} />
     </mesh>

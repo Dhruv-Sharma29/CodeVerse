@@ -700,6 +700,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
     settings={() => setSettings(true)} controls={() => setSheet(true)} />;
 
   const c = control;
+  const models = useMemo(() => bots.length ? [...peers, ...bots] : peers, [peers, bots]);
   const squadSize = squad && c ? peers.filter(p => squadmate(c.sim, p.id)).length + 1 : 0;
   const waypoint = c?.sim.planets.find(p => p.repo.id === route);
   const bearing = waypoint && c ? Math.atan2(waypoint.z - c.sim.ship.z, waypoint.x - c.sim.ship.x) : 0;
@@ -718,7 +719,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
       onPointerLeave={() => { held.current.delete("mouse0"); held.current.delete("mouse2"); syncInput(); }}
       onWheel={e => { c.zoom = Math.max(.55, Math.min(1.9, c.zoom * (1 + Math.sign(e.deltaY) * .08))); }}>
       <Canvas key={`${universe?.room}:${quality}`} camera={{ fov: 50, near: .5, far: 5000, position: [0, 70, 70] }} gl={{ antialias: QUALITY[quality].antialias }} dpr={QUALITY[quality].dpr}>
-        <GameScene ctl={c} peers={bots.length ? [...peers, ...bots] : peers} color={color} hull={hull} palette={palette} quality={quality} />
+        <GameScene ctl={c} peers={models} color={color} hull={hull} palette={palette} quality={quality} />
       </Canvas>
     </div>}
     {phase === "lobby" && (settings || sheet)
