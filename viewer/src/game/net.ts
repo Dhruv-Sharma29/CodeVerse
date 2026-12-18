@@ -37,6 +37,7 @@ export function connectNet(onMessage: (m: NetMessage) => void, onStatus: (s: Net
   if (hosted) fetch(url.replace(/^ws/, "http").replace(/\/api\/play$/, "/health"), { mode: "no-cors" }).catch(() => {});
 
   function open() {
+    if (closed) return;
     report(mayBeWaking() && (wakingShown || Date.now() - started > WAKE_HINT_MS) ? "waking" : "connecting");
     clearTimeout(hint);
     hint = setTimeout(() => { if (ws?.readyState !== WebSocket.OPEN && mayBeWaking()) report("waking"); }, WAKE_HINT_MS);

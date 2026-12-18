@@ -110,17 +110,18 @@ export function createRelay({ board = createBoard() } = {}) {
       if (old && old !== c) { send(old, { t: 'replaced' }); leave(old); old.ws.close(4000, 'replaced'); }
       if (pid) { byPilot.set(pid, c); c.pid = pid; }
       leave(c);
+      c.squad = typeof m.squad === 'string' && /^[a-f0-9]{8}$/.test(m.squad) ? m.squad : '';
       c.name = cleanName(m.name); c.color = cleanColor(m.color); c.hull = HULLS.has(m.hull) ? m.hull : 'dart'; c.room = room; c.state = null;
       if (!rooms.has(room)) rooms.set(room, new Set());
-      const peers = [...rooms.get(room)].map(p => ({ id: p.id, name: p.name, color: p.color, hull: p.hull, state: p.state }));
+      const peers = [...rooms.get(room)].map(p => ({ id: p.id, name: p.name, color: p.color, hull: p.hull, squad: p.squad, state: p.state }));
       if (rooms.get(room).size > 0) counters.joinsWithCompany++;
       rooms.get(room).add(c);
       if (!hosts.has(room)) hosts.set(room, c);
       counters.joins++; if (!c.joined) { c.joined = true; counters.sessions++; }
       const total = online(); if (total > counters.peakPilots) counters.peakPilots = total;
       if (rooms.get(room).size > counters.peakRoom.pilots) counters.peakRoom = { room, pilots: rooms.get(room).size };
-      send(c, { t: 'welcome', id: c.id, room, peers, host: hosts.get(room).id });
-      cast(room, { t: 'joined', id: c.id, name: c.name, color: c.color, hull: c.hull }, c);
+      send(c, { t: 'welcome', id: c.id, squad: c.squad, room, peers, host: hosts.get(room).id });
+      cast(room, { t: 'joined', id: c.id, squad: c.squad, name: c.name, color: c.color, hull: c.hull }, c);
       return;
     }
     if (m.t === 'rooms') return send(c, { t: 'rooms', rooms: summary() });
@@ -141,7 +142,7 @@ export function createRelay({ board = createBoard() } = {}) {
     } else if (m.t === 'killed') {
       // The shot-down pilot announces who got them; only ids of pilots in this room are passed on.
       const by = num(m.by, 1e9) | 0;
-      if ([...rooms.get(c.room) ?? []].some(p => p.id === by && p !== c)) cast(c.room, { t: 'killed', id: c.id, by });
+      if ([...rooms.get(c.room) ?? []].some(p => p.id === by && p !== c && (!c.squad || p.squad !== c.squad))) cast(c.room, { t: 'killed', id: c.id, by });
     } else if (m.t === 'aliens') {
       // Only the host's aliens count: [id, kind, x, z, vx, vz, hp, max, shield] per alien, new shots, deaths.
       if (hosts.get(c.room) !== c) return;

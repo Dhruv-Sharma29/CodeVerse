@@ -9,6 +9,16 @@ export function inviteTarget(search: string): string {
 }
 
 /** Path (with query) that opens the given room: "/" for the hub, "/?u=login" for a universe. */
-export function invitePath(room: string): string {
-  return room.startsWith("u:") ? `/?u=${encodeURIComponent(room.slice(2))}` : "/";
+export function invitePath(room: string, squad = ""): string {
+  const path = room.startsWith("u:") ? `/?u=${encodeURIComponent(room.slice(2))}` : "/";
+  return squad ? path + "#squad=" + squad : path;
+}
+
+/** Squad codes group pilots in a public universe. They are not secrets. */
+export function squadFromHash(hash: string) {
+  const code = new URLSearchParams(hash.replace(/^#/, "")).get("squad") ?? "";
+  return /^[a-f0-9]{8}$/.test(code) ? code : "";
+}
+export function createSquad() {
+  return crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8, "0");
 }

@@ -151,7 +151,7 @@ export interface Bullet { x: number; z: number; vx: number; vz: number; life: nu
 export interface Particle { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; r: number; g: number; b: number }
 export interface Flash { x: number; z: number; t: number; max: number; size: number; color: string }
 export interface Nova { x: number; z: number; t: number; mine: boolean; hit: Set<object>; owner?: number }
-export interface Remote { id: number; name: string; color: string; x: number; z: number; a: number; vx: number; vz: number; hp: number; tx: number; tz: number; seen: number; score?: number; kills?: number; emote?: string; emoteUntil?: number; hull?: HullId }
+export interface Remote { squad?: string; id: number; name: string; color: string; x: number; z: number; a: number; vx: number; vz: number; hp: number; tx: number; tz: number; seen: number; score?: number; kills?: number; emote?: string; emoteUntil?: number; hull?: HullId }
 /** Dogfight damage: per bullet (x the shot's dmg), and for a supernova that reaches you. */
 export const PVP = { bullet: 8, nova: 45, killScore: 300 };
 /** Quick emotes (keys 1-6). Preset only, so there is no free text to moderate. */
@@ -161,7 +161,7 @@ export interface Ping { x: number; z: number; label: string; name: string; color
 export const PING = { life: 6, cooldown: 1.2, perPilot: 3 };
 export interface Input { move: { x: number; z: number }; aim: { x: number; z: number } | null; fire: boolean; grab: boolean; boost: boolean; dash: boolean; nova: boolean; autoAim: boolean; relative?: boolean }
 export type SimEvent =
-  | { type: "dash" }
+  | { type: "dash" } | { type: "squadVictory" }
   | { type: "commit"; planet: Planet; commit: GitCommit }
   | { type: "kill"; kind: Alien["kind"]; points: number }
   | { type: "hurt" } | { type: "dead"; by?: number; lost?: PerkId } | { type: "storm"; phase: StormPhase } | { type: "meteor" } | { type: "issue"; planet: Planet } | { type: "star"; planet: Planet } | { type: "pvpHit"; id: number } | { type: "portal" } | { type: "gate" } | { type: "comet" } | { type: "wave"; n: number; boss: boolean } | { type: "perks" } | { type: "botDown"; name: string }
@@ -196,7 +196,7 @@ export function createSim(universe: Universe) {
     remotes: new Map<number, Remote>(),
     /** Local bot pilots while nobody else is here (see bots.ts). */
     bots: [] as Bot[],
-    /** Dogfights are always on: every pilot can damage every other pilot. */
+    squad: "",
     pvpKills: 0, emote: "", emoteUntil: 0,
     pings: [] as Ping[],
     /** This client's relay id (set by the UI), used for the bounty. */
@@ -262,8 +262,15 @@ export function addPing(sim: Sim, x: number, z: number, who: { owner: number; na
   return ping;
 }
 
-/** True when the given id is another pilot in this universe (there is no peace mode). */
-export const pvpWith = (sim: Sim, id: number | undefined) => id != null && sim.remotes.has(id);
+export const squadmate = (sim: Sim, id: number) => !!sim.squad && sim.remotes.get(id)?.squad === sim.squad;
+/** A squad hunt requires a squad member to land the final hit with at least two members alive. */
+function squadHunt(sim: Sim, by: number, ev: SimEvent[]) {
+  if (!sim.squad || sim.ship.dead > 0 || by <= 0 || (by !== sim.myId && !squadmate(sim, by))) return;
+  for (const r of sim.remotes.values()) if (r.hp > 0 && squadmate(sim, r.id)) {
+    ev.push({ type: "squadVictory" }); return;
+  }
+}
+export const pvpWith = (sim: Sim, id: number | undefined) => id != null && sim.remotes.has(id) && !squadmate(sim, id);
 
 /** A short floating label at a world position: damage dealt, points earned. */
 export function floatText(sim: Sim, x: number, z: number, text: string, color = "#ffffff") {
@@ -320,6 +327,7 @@ function killAlien(sim: Sim, a: Alien, ev: SimEvent[], credit: Credit = true, re
   const k = ALIENS[a.kind];
   explode(sim, a.x, a.z, k.color, a.kind === "mothership" ? 160 : 46, k.boom);
   if (a.kind === "mothership") { sim.shake = 1; for (let i = 0; i < 6; i++) explode(sim, a.x + (Math.random() - .5) * 14, a.z + (Math.random() - .5) * 14, "#ffb547", 30, 12); }
+  if (a.kind === "mothership" && !isGuest(sim)) squadHunt(sim, credit ? sim.myId : remote?.id ?? 0, ev);
   if (credit) awardKill(sim, a.kind, credit === true, ev, a);
 }
 /** Bullets chip away; "instant kill" sources (planets, novas, blasts) pass a big number. The boss takes those as capped, spaced-out hits. */
@@ -787,7 +795,7 @@ export function step(sim: Sim, input: Input, dt: number, ev: SimEvent[]) {
     for (const a of sim.aliens) {
       if (a.hp > 0 && dist(b, a) < ALIENS[a.kind].r) {
         b.life = 0;
-        if (b.from === "ally" && sim.hostId != null && pvpWith(sim, b.owner)) { explode(sim, b.x, b.z, "#ffffff", 5, 2); break; }
+        if (b.from === "ally" && sim.hostId != null && b.owner != null && b.owner > 0) { explode(sim, b.x, b.z, "#ffffff", 5, 2); break; }
         if (a.kind !== "mothership") { a.vx += b.vx * .04; a.vz += b.vz * .04; }
         explode(sim, b.x, b.z, "#ffffff", 5, 2);
         if (b.from === "me" && (a.shield || a.hp > (b.dmg ?? 1))) floatText(sim, a.x, a.z, `−${b.dmg ?? 1}`);
@@ -909,14 +917,15 @@ export function queueSnap(sim: Sim, m: AlienSnap) {
 }
 
 /** Host: hits another pilot reported, as [alienId, damage] pairs (damage -1: it rammed them, popped without credit). */
-export function applyHits(sim: Sim, from: number, h: number[]) {
-  if (!hosting(sim)) return;
+export function applyHits(sim: Sim, from: number, h: number[]): SimEvent[] {
   const ev: SimEvent[] = [];
+  if (!hosting(sim)) return ev;
   for (let i = 0; i + 1 < h.length; i += 2) {
     const a = sim.aliens.find(x => x.id === h[i]); if (!a || a.hp <= 0) continue;
     if (h[i + 1] < 0) killAlien(sim, a, ev, false);
     else damageAlien(sim, a, Math.min(99, h[i + 1]), ev, false, { id: from, charge: true });
   }
+  return ev;
 }
 
 /** Guest: take the host's snapshot. Deaths explode here and credit you when they were yours. */
@@ -927,6 +936,7 @@ function applySnap(sim: Sim, ev: SimEvent[]) {
     const kind = KINDS[m.d[i + 1]]; if (!kind) continue;
     const a = sim.aliens.find(x => x.id === m.d[i]);
     if (a) killAlien(sim, a, ev, false);
+    if (kind === "mothership") squadHunt(sim, m.d[i + 2], ev);
     if (m.d[i + 2] === sim.myId) {
       awardKill(sim, kind, !!m.d[i + 3], ev, a);
     }

@@ -8,16 +8,16 @@ import { BOUNTY, DAILY_REWARD, STORM, bountyHolder, dailyChallenge } from "./eve
 import { GameScene, type Control, type Peer } from "./GameScene";
 import { BOT_KILL, clearBots, spawnBots, stepBots } from "./bots";
 import { boardUrl, connectNet, type Leader, type NetMessage, type NetStatus } from "./net";
-import { COMBO, dashCooldown, PATTERNS, bossPhase, EMOTES, HULLS, PERKS, PING, PVP, SPAWN, addPing, applyHits, choosePerk, queueSnap, topCause, type Cause, hosting, isGuest, setHost, takeSnap, type AlienSnap, maxHp, type PerkId, createSim, isHull, type HullId, emptyInput, explode, leavePortal, remoteGrab, step, type Planet, type Sim, type SimEvent, type Universe } from "./sim";
+import { COMBO, dashCooldown, squadmate, PATTERNS, bossPhase, EMOTES, HULLS, PERKS, PING, PVP, SPAWN, addPing, applyHits, choosePerk, queueSnap, topCause, type Cause, hosting, isGuest, setHost, takeSnap, type AlienSnap, maxHp, type PerkId, createSim, isHull, type HullId, emptyInput, explode, leavePortal, remoteGrab, step, type Planet, type Sim, type SimEvent, type Universe } from "./sim";
 import { loadUniverse, ownerOf } from "./universe";
-import { invitePath, inviteTarget } from "./invite";
+import { invitePath, inviteTarget, squadFromHash } from "./invite";
 import { screenTilt, tiltToMove, type Tilt } from "./tilt";
 import { KeySheet, LESSONS, SettingsPanel, Tutorial, type LessonId } from "./Tutorial";
 import { PALETTES, QUALITY, actionFor, keyLabel, loadKeys, resolveQuality, type KeyMap, type Palette, type PaletteId, type QualitySetting } from "./settings";
 import "./game.css";
 import { Hangar, HangarDialog } from "./Hangar";
 import { advance, badges, hullLevel, level, mission, readCareer, UNLOCKS, type Activity } from "./career";
-import { GalaxyMap } from "./FlightDeck";
+import { GalaxyMap, SquadInvite } from "./FlightDeck";
 import { PAINTS } from "./airframe";
 
 /** The creator's GitHub profile, shown by the comet. */
@@ -92,6 +92,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
   const [saved, setSaved] = useState(() => {
     try { return !!localStorage; } catch { return false; }
   });
+  const [squad, setSquad] = useState(() => squadFromHash(location.hash));
   const [mapOpen, setMapOpen] = useState(false);
   const [route, setRoute] = useState<number | null>(null);
   const [color, setColor] = useState(() => {
@@ -188,6 +189,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
       if (e.type === "commit" || e.type === "issue") earn({ type: e.type, repo: e.planet.repo.id });
       if (e.type === "kill") earn({ type: e.kind === "mothership" ? "boss" : "kill" });
       if (e.type === "cleared") earn({ type: "wave" });
+      if (e.type === "squadVictory") { earn({ type: "squad" }); toast("Squad hunt complete · +100 XP", "good"); }
       if (e.type === "shot" || e.type === "fling" || e.type === "commit" || e.type === "nova" || e.type === "portal") learn(e.type);
       if (e.type === "shot") { sfx.shot(); net.current?.send({ t: "shot", x: e.x, z: e.z, a: e.a, d: HULLS[sim.ship.hull].dmg }); }
       else if (e.type === "dash") tone(220, .16, "triangle", .065, 4);
@@ -287,7 +289,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
       const sim = ctl.current?.sim; if (!sim) return;
       const id = Number(m.id);
       if (m.t === "welcome") {
-        sim.remotes.clear(); myId.current = Number(m.id); sim.myId = myId.current;
+        sim.remotes.clear(); sim.squad = String(m.squad ?? ""); myId.current = Number(m.id); sim.myId = myId.current;
         setHost(sim, m.host == null ? null : Number(m.host)); // null on an older relay: everyone keeps their own aliens
         if (document.hidden) net.current?.send({ t: "away", on: true }); // (re)joined from a hidden tab
         const list = (m.peers as (Peer & { state?: { x: number; z: number; a: number; s?: number; k?: number; w?: number } | null })[]);
@@ -295,7 +297,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
         for (const p of list) sim.remotes.set(p.id, { ...p, hull: isHull(p.hull) ? p.hull : "dart", x: p.state?.x ?? SPAWN.x, z: p.state?.z ?? SPAWN.z, a: p.state?.a ?? 0, vx: 0, vz: 0, hp: 100, tx: p.state?.x ?? SPAWN.x, tz: p.state?.z ?? SPAWN.z, seen: sim.t, score: p.state?.s ?? 0, kills: p.state?.k ?? 0 });
         setPeers(list.map(({ id, name, color, hull }) => ({ id, name, color, hull: isHull(hull) ? hull : "dart" })));
       } else if (m.t === "joined") {
-        const p = { id, name: String(m.name), color: String(m.color), hull: isHull(m.hull) ? m.hull : "dart" as HullId };
+        const p = { id, name: String(m.name), squad: String(m.squad ?? ""), color: String(m.color), hull: isHull(m.hull) ? m.hull : "dart" as HullId };
         sim.remotes.set(id, { ...p, x: SPAWN.x, z: SPAWN.z, a: 0, vx: 0, vz: 0, hp: 100, tx: SPAWN.x, tz: SPAWN.z, seen: sim.t });
         setPeers(ps => [...ps.filter(x => x.id !== id), p]);
         toast(`${p.name} jumped into this universe`);
@@ -309,7 +311,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
         sim.waveFloor = Math.max(sim.waveFloor, Number(m.w) || 0); // everyone here plays the highest wave
       } else if (m.t === "host") setHost(sim, id);
       else if (m.t === "aliens") { if (isGuest(sim)) queueSnap(sim, m as unknown as AlienSnap); }
-      else if (m.t === "ahit") applyHits(sim, id, Array.isArray(m.h) ? m.h.map(Number) : []);
+      else if (m.t === "ahit" && Array.isArray(m.h)) handleEvents(sim, applyHits(sim, id, m.h.map(Number)));
       else if (m.t === "shot") {
         const a = Number(m.a);
         const d = Number(m.d) === 2 ? 2 : 1;
@@ -336,7 +338,9 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
         if (r && e) { r.emote = e; r.emoteUntil = performance.now() + 3500; }
       }
       else if (m.t === "error") toast(String(m.message), "bad");
-    }, st => { setStatus(st); const sim = ctl.current?.sim; if (st === "offline" && sim) setHost(sim, null); }); // alone again: run your own aliens
+    }, st => { setStatus(st); const sim = ctl.current?.sim; if (st === "offline" && sim) {
+        setHost(sim, null); sim.remotes.clear(); sim.squad = ""; setPeers([]);
+      } }); // alone again: run your own aliens
     net.current = n;
     const tick = setInterval(() => {
       const c = ctl.current; if (!c) return;
@@ -347,7 +351,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
       else if (c.sim.outHits.length) n.send({ t: "ahit", h: c.sim.outHits.splice(0, 80) });
     }, 100);
     return () => { clearInterval(tick); n.close(); net.current = null; };
-  }, [toast]);
+  }, [handleEvents, toast]);
   // A hidden tab can't step the aliens: tell the relay, so the host role moves to a pilot who is watching.
   useEffect(() => {
     const tell = () => net.current?.send({ t: "away", on: document.hidden });
@@ -374,7 +378,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
     return () => abort.abort();
   }, [target, phase]);
 
-  useEffect(() => { if (universe && phase === "play") net.current?.send({ t: "join", room: universe.room, name, color, hull }); }, [universe, phase, name, color, hull, status]);
+  useEffect(() => { if (universe && phase === "play") net.current?.send({ t: "join", room: universe.room, name, color, hull, squad }); }, [universe, phase, name, color, hull, squad]);
 
   /* ---- HUD + radar at 10 Hz ---- */
   useEffect(() => {
@@ -605,7 +609,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
     const s = c.sim, key = `best:${u.room}`, best = store.get(key, 0), newBest = s.score > best && s.score > 0;
     if (newBest) store.set(key, s.score);
     c.resting = true; undock(); setSheet(false); setSettings(false);
-    setRun({ xp: careerRef.current.xp - initialXP.current, bestCombo: s.bestCombo, room: u.room, where: u.title, score: s.score, best: Math.max(best, s.score), newBest, wave: s.bestWave, kills: s.kills, commits: s.commits,
+    setRun({ xp: careerRef.current.xp - initialXP.current, squad, bestCombo: s.bestCombo, room: u.room, where: u.title, score: s.score, best: Math.max(best, s.score), newBest, wave: s.bestWave, kills: s.kills, commits: s.commits,
       wins: s.pvpKills, downs: s.deaths, cause: topCause(s), seconds: Math.round((performance.now() - runStart.current) / 1000) });
   }
   function keepFlying() { const c = ctl.current; if (c) c.resting = false; setRun(null); }
@@ -623,11 +627,11 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
       const c = makeControl(u);
       c.sim.ship.inv = 2.5;
       runStart.current = performance.now();
-      history.replaceState(null, "", invitePath(u.room));
+      history.replaceState(null, "", invitePath(u.room, squad));
       adoptControl(c); setUniverse(u); setPhase("play");
     } catch (e) {
       const fallback = destination === target && target !== "trending";
-      if (fallback) { setTarget("trending"); history.replaceState(null, "", invitePath("trending")); }
+      if (fallback) { setTarget("trending"); history.replaceState(null, "", invitePath("trending", squad)); }
       setLobbyError(errorMessage(e) + (fallback ? " Switched to the trending hub." : ""));
     }
     finally { setBusy(false); }
@@ -662,7 +666,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
       setRoute(null); setMapOpen(false); adoptControl(next); setPeers([]); setLog([]); setUniverse(u);
       const recent = [u.room, ...store.get<string[]>("recent", []).filter(r => r !== u.room)].slice(0, 6);
       store.set("recent", recent);
-      history.replaceState(null, "", invitePath(u.room)); // the address bar is always a working invite
+      history.replaceState(null, "", invitePath(u.room, squad)); // the address bar is always a working invite
       void ramp(0, 850, next);
       toast(`Arrived in ${u.title}`, "good");
     } catch (e) {
@@ -686,14 +690,17 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
     {sheet && <KeySheet touch={touch} keys={keys} music={music} onMusic={() => setMusic(v => !v)} onClose={() => setSheet(false)} onReplay={() => { saveLessons([]); setSheet(false); }} />}
     {sheet && phase === "lobby" && iosBrowser && <p className="hangar-ios">For full screen, use Share → Add to Home Screen, then open Orbit there.</p>}
   </>;
-  const lobby = phase === "lobby" && <Hangar career={career} saved={saved} name={name} hull={hull} color={color} target={target}
+  const lobby = phase === "lobby" && <Hangar career={career} saved={saved} squad={squad} changeSquad={code => {
+    setSquad(code); history.replaceState(null, "", invitePath(target === "trending" ? target : "u:" + target, code));
+  }} name={name} hull={hull} color={color} target={target}
     setName={setName} setHull={setHull} setColor={setColor}
-    select={next => { setTarget(next); setLobbyError(""); history.replaceState(null, "", invitePath(next === "trending" ? next : "u:" + next)); }}
+    select={next => { setTarget(next); setLobbyError(""); history.replaceState(null, "", invitePath(next === "trending" ? next : "u:" + next, squad)); }}
     launch={launch} busy={busy} error={lobbyError} status={status} rooms={rooms}
     today={today} complete={store.get(`daily:${today.day}`, false)} leaders={leaders}
     settings={() => setSettings(true)} controls={() => setSheet(true)} />;
 
   const c = control;
+  const squadSize = squad && c ? peers.filter(p => squadmate(c.sim, p.id)).length + 1 : 0;
   const waypoint = c?.sim.planets.find(p => p.repo.id === route);
   const bearing = waypoint && c ? Math.atan2(waypoint.z - c.sim.ship.z, waypoint.x - c.sim.ship.x) : 0;
   const near = hud?.near;
@@ -727,6 +734,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
         <span className="orbit-eyebrow">WAVE {hud?.wave || 1} · LV {level(career.xp)}</span>
         <strong>{universe?.title}</strong>
         <span className="orbit-sub">{universe?.subtitle}</span>
+        {squad && <span className="orbit-squad">{c?.sim.squad ? `Squad · ${squadSize} pilot${squadSize === 1 ? "" : "s"}` : "Squad pending"}</span>}
         <span className={`orbit-net ${status}`}>{status === "online" ? `${peers.length + 1} pilot${peers.length ? "s" : ""} here` : status === "waking" ? "Waking multiplayer server (up to a minute)…" : status === "connecting" ? "Connecting…" : "Solo: multiplayer server offline"}{bots.length ? ` · ${bots.length} bots` : ""}</span>
       </div>
       {/* In the bar itself, so pop-ups only ever use the gap between the card and the buttons. */}
@@ -735,7 +743,7 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
         {canFullscreen && <button className="orbit-ghost" onClick={() => void toggleFullscreen()} aria-pressed={fullscreen} title="Full screen (F)">{fullscreen ? "⤡ Exit full screen" : "⛶ Full screen"}</button>}
         <button className="orbit-ghost" onClick={() => { const m = !muted; setMuted(m); store.set("muted", m); }} aria-pressed={!muted}>{muted ? "Sound off" : "Sound on"}</button>
         <button className="orbit-ghost" onClick={() => setMapOpen(true)}>Map{!touch && !actionFor(keys, "g") && " · G"}</button>
-        {touch && <button className="orbit-ghost" onClick={() => setBoard(v => !v)} aria-pressed={board}>Pilots</button>}
+        {(touch || squad) && <button className="orbit-ghost" onClick={() => setBoard(v => !v)} aria-pressed={board}>Pilots</button>}
         <button className="orbit-ghost" onClick={() => setSettings(v => !v)} aria-pressed={settings}>Settings</button>
         <button className="orbit-ghost" onClick={openRunCard}>Leave</button>
       </div>
@@ -875,10 +883,11 @@ export default function OrbitGame({ onExit }: { onExit: () => void }) {
 
     {board && hud && <aside className="orbit-board" aria-label="Pilots in this universe">
       <div className="orbit-tut-head"><span className="orbit-eyebrow">PILOTS · {hud.board.length}</span><button type="button" className="orbit-link" onClick={() => setBoard(false)}>Close</button></div>
+      {squad && universe && <SquadInvite code={squad} room={universe.room} />}
       <table>
         <thead><tr><th>Pilot</th><th>Ship</th><th>Score</th><th title="Dogfight wins">Wins</th></tr></thead>
         <tbody>{hud.board.map(r => <tr key={r.id} className={r.me ? "me" : ""}>
-          <td><i style={{ background: r.color }} />{r.name}{r.me ? " (you)" : ""}{hud.bounty === r.id ? " · bounty" : ""}</td><td>{HULLS[r.hull].name}</td><td>{r.score.toLocaleString()}</td><td>{r.kills}</td>
+          <td><i style={{ background: r.color }} />{r.name}{r.me ? " (you)" : c && squadmate(c.sim, r.id) ? " · squad" : ""}{hud.bounty === r.id ? " · bounty" : ""}</td><td>{HULLS[r.hull].name}</td><td>{r.score.toLocaleString()}</td><td>{r.kills}</td>
         </tr>)}</tbody>
       </table>
       {hud.board.length === 1 && <p>Nobody else is here yet. Share this page, or check the hyperjump gate for busier universes.</p>}
@@ -992,17 +1001,17 @@ function drawRadar(cv: HTMLCanvasElement | null, sim: Sim, pal: Palette) {
   { const gate = sim.portal, dx = (gate.x - s.x) * k, dz = (gate.z - s.z) * k, l = Math.hypot(dx, dz), m = Math.min(1, (R - 6) / (l || 1));
     g.fillStyle = "#b18cff"; g.beginPath(); g.arc(R + dx * m, R + dz * m, l * m < R - 7 ? 5 : 4, 0, Math.PI * 2); g.fill(); }
   for (const a of sim.aliens) dot(a.x, a.z, pal[a.kind], a.kind === "mothership" ? 6 : a.kind === "swarmer" ? 1.5 : 2.2);
-  for (const r of sim.remotes.values()) dot(r.x, r.z, r.color, 3);
+  for (const r of sim.remotes.values()) dot(r.x, r.z, squadmate(sim, r.id) ? pal.good : r.color, squadmate(sim, r.id) ? 4 : 3);
   for (const b of sim.bots) dot(b.x, b.z, b.color, 2);
   g.save(); g.translate(R, R); g.rotate(s.a); g.fillStyle = "#ffffff"; g.beginPath(); g.moveTo(6, 0); g.lineTo(-4, -4); g.lineTo(-4, 4); g.fill(); g.restore();
 }
 
-interface RunSummary { xp: number; bestCombo: number; room: string; where: string; score: number; best: number; newBest: boolean; wave: number; kills: number; commits: number; wins: number; downs: number; cause: Cause | null; seconds: number }
+interface RunSummary { xp: number; squad: string; bestCombo: number; room: string; where: string; score: number; best: number; newBest: boolean; wave: number; kills: number; commits: number; wins: number; downs: number; cause: Cause | null; seconds: number }
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 
 /** End of run: what you did, and a link to bring a friend into the same universe. */
 function RunCard({ run, onKeep, onLeave, toast }: { run: RunSummary; onKeep: () => void; onLeave: () => void; toast: (t: string, k?: Toast["kind"]) => void }) {
-  const url = `${location.origin}${invitePath(run.room)}`;
+  const url = `${location.origin}${invitePath(run.room, run.squad)}`;
   const text = `I reached wave ${run.wave} and scored ${run.score.toLocaleString()} in ${run.where} on CodeVerse Orbit. Fly with me:`;
   const [copied, setCopied] = useState(false);
   const field = useRef<HTMLInputElement>(null);

@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Sun, World } from "../scene/World";
 import { seedFor } from "../github/planetStyle";
-import { PATTERNS, PORTAL_R, SHIELD_HP, SUN_R, bugTarget, novaRadius, type HullId, type Input, type Planet, type Sim } from "./sim";
+import { squadmate, PATTERNS, PORTAL_R, SHIELD_HP, SUN_R, bugTarget, novaRadius, type HullId, type Input, type Planet, type Sim } from "./sim";
 import { airframe } from "./airframe";
 import { HOLD, STORM } from "./events";
 import { QUALITY, type Palette } from "./settings";
@@ -398,7 +398,7 @@ function RemoteShip({ sim, peer }: { sim: Sim; peer: Peer }) {
     g.current.visible = r.hp > 0;
     g.current.position.set(r.x, 1.2, r.z); g.current.rotation.y = -r.a;
     if ("emote" in r) showEmote(bubble.current, r.emote, r.emoteUntil);
-    if (tag.current) { const label = peer.bot ? `${peer.name} · BOT` : sim.bountyId === peer.id ? `${peer.name} · BOUNTY` : peer.name; if (tag.current.textContent !== label) tag.current.textContent = label; }
+    if (tag.current) { const label = peer.bot ? `${peer.name} · BOT` : squadmate(sim, peer.id) ? `${peer.name} · SQUAD` : sim.bountyId === peer.id ? `${peer.name} · BOUNTY` : peer.name; if (tag.current.textContent !== label) tag.current.textContent = label; }
   });
   return <group ref={g}><ShipModel color={peer.color} hull={peer.hull} />
     <Html center position={[0, 3.4, 0]} zIndexRange={[6, 0]} pointerEvents="none"><div className="orbit-shiplabel">

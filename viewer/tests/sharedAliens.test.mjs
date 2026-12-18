@@ -104,3 +104,44 @@ test('snapshots that pile up between frames keep every kill credit and shot; tur
   assert.ok(!ev.some(e => e.type === 'cleared' || e.type === 'perks'));
   assert.equal(solo.offer, null);
 });
+
+function squadPair() {
+  const pilots = pair();
+  for (const sim of Object.values(pilots)) {
+    sim.squad = '0123abcd';
+    for (const r of sim.remotes.values()) r.squad = sim.squad;
+  }
+  return pilots;
+}
+
+test('guest boss kill grants squad rewards on both clients, with kill points only for the shooter', () => {
+  const { host, guest } = squadPair();
+  host.aliens = [{ id: 82, x: 110, z: 60, hp: 1, kind: 'mothership' }];
+  const rewards = ev => ev.filter(e => e.type === 'squadVictory').length;
+  assert.equal(rewards(applyHits(host, 2, [82, 1, 82, 1])), 1);
+  guest.snap = takeSnap(host);
+  assert.equal(rewards(tick(guest)), 1);
+  assert.equal(rewards(tick(guest)), 0);
+  assert.deepEqual([host.kills, guest.kills], [0, 1]);
+});
+
+test('a solo survivor, outsider kill or uncredited impact does not complete a hunt', () => {
+  for (const [hp, by, hit] of [[0, 2, 1], [100, 3, 1], [100, 2, -1]]) {
+    const { host } = squadPair();
+    host.remotes.get(2).hp = hp;
+    host.aliens = [{ id: 82, x: 110, z: 60, hp: 1, kind: 'mothership' }];
+    assert.ok(!applyHits(host, by, [82, hit]).some(e => e.type === 'squadVictory'));
+  }
+});
+
+test('squad protection covers shots and novas while preserving PvP between squads', () => {
+  for (const allied of [true, false]) for (const nova of [true, false]) {
+    const { host } = squadPair(), { x, z, hp } = host.ship;
+    host.ship.inv = 0;
+    if (!allied) host.remotes.get(2).squad = 'abcdef01';
+    if (nova) host.novas.push({ x, z, t: .1, mine: false, hit: new Set(), owner: 2 });
+    else host.bullets.push({ x, z, vx: 0, vz: 0, life: .5, from: 'ally', owner: 2, dmg: 1 });
+    tick(host);
+    assert.equal(host.ship.hp === hp, allied, 'nova=' + nova);
+  }
+});

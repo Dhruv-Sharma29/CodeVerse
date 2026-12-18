@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { badges, level, LEVEL_XP, mission, UNLOCKS, visited, type Career } from "./career";
-import { type Sim } from "./sim";
+import { createSquad, invitePath } from "./invite";
+import { squadmate, type Sim } from "./sim";
 import "./flightDeck.css";
 
 export function PilotRecord({ career, saved }: { career: Career; saved: boolean }) {
@@ -22,6 +23,26 @@ export function PilotRecord({ career, saved }: { career: Career; saved: boolean 
     {badges(career).map(b => <div className={b.done ? "badge earned" : "badge"} key={b.name}>
       <b>{b.done ? "✓ " : ""}{b.name}</b><span>{b.goal}</span>
     </div>)}
+  </section>;
+}
+
+export function SquadInvite({ room, code, change }: { room: string; code: string; change?: (code: string) => void }) {
+  const [copied, setCopied] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const url = location.origin + invitePath(room, code);
+  return <section className="squad-invite">
+    <p>Fly together in a public universe. Squad pilots can’t damage each other. Other pilots can still attack.</p>
+    <strong>Squad hunt · +100 XP</strong>
+    <p>Finish a mothership with at least two squad pilots alive. Every surviving squadmate earns XP.</p>
+    {code ? <>
+      <label htmlFor="squad-url">Invite to {room === "trending" ? "Trending hub" : room.slice(2)} · {code}</label>
+      <div><input id="squad-url" ref={input} readOnly value={url} onFocus={e => e.target.select()} />
+        <button onClick={async () => {
+          try { await navigator.clipboard.writeText(url); setCopied(true); }
+          catch { input.current?.focus(); input.current?.select(); }
+        }}>{copied ? "Copied" : "Copy link"}</button></div>
+      {change && <button onClick={() => { change(""); setCopied(false); }}>Leave squad</button>}
+    </> : change && <button className="deck-primary" onClick={() => change(createSquad())}>Create squad</button>}
   </section>;
 }
 
@@ -51,10 +72,12 @@ export function GalaxyMap({ sim, career, route, setRoute }: MapProps) {
           {selected === p.repo.id && <circle r="10" fill="none" stroke="#fff" strokeWidth="1.5" />}
         </g>)}
         <circle cx={x(sim.portal.x)} cy={y(sim.portal.z)} r="6" fill="none" stroke="#bc80ff" strokeWidth="2.5"/>
+        {Array.from(sim.remotes.values()).filter(r => squadmate(sim, r.id)).map(r =>
+          <circle key={r.id} cx={x(r.x)} cy={y(r.z)} r="4" fill="#7dffb4" />)}
         <path d="M7 0 -5 -5 -3 0 -5 5Z" fill="white" transform={`translate(${x(sim.ship.x)} ${y(sim.ship.z)}) rotate(${sim.ship.a * 180 / Math.PI})`} />
       </svg>
       <button className="map-zoom" onClick={() => setZoom(zoom === 1 ? 2 : 1)}>{zoom === 1 ? "Zoom in" : "Full view"}</button>
-      <small>▸ You　<span>◯ Gate</span></small>
+      <small>▸ You　<span>◯ Gate</span>　<b>● Squad</b></small>
     </div>
     <div className="map-browser">
       <input type="search" placeholder="Find a repo or language" aria-label="Find a repo or language" value={filter} onChange={e => setFilter(e.target.value)} />

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readCareer, advance, level, hullLevel, mission, badges } from '../src/game/career.ts';
+import { invitePath, squadFromHash, createSquad } from '../src/game/invite.ts';
 
 test('missions advance once per repository and skip unavailable activities', () => {
   const planet = { repo: { id: 17 }, rocks: [{ alive: true }], commits: null, sats: [] };
@@ -39,4 +40,15 @@ test('XP unlocks hulls at level thresholds and all six badges are attainable', (
   assert.equal(c.xp, 815);
   assert.equal(c.kills, 50);
   assert.ok(badges(c).every(b => b.done));
+});
+
+test('squad links round-trip for the hub and user universes and ignore invalid codes', () => {
+  const code = createSquad();
+  assert.match(code, /^[a-f0-9]{8}$/);
+  for (const room of ['trending', 'u:cosmos']) {
+    const url = new URL(invitePath(room, code), 'http://localhost');
+    assert.equal(squadFromHash(url.hash), code);
+    assert.equal(url.pathname + url.search, invitePath(room));
+  }
+  for (const hash of ['', '#squad=abc', '#squad=abcd123!', '#squad=000000000']) assert.equal(squadFromHash(hash), '');
 });

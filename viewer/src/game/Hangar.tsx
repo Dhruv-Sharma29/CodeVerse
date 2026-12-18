@@ -6,11 +6,12 @@ import { HULLS, type HullId } from "./sim";
 import type { Leader, NetStatus } from "./net";
 import type { dailyChallenge } from "./events";
 import { hullLevel, level, UNLOCKS, type Career } from "./career";
-import { PilotRecord } from "./FlightDeck";
+import { PilotRecord, SquadInvite } from "./FlightDeck";
 import "./hangar.css";
 
 const ships = Object.keys(HULLS) as HullId[];
 const icons = {
+  squad: "M13 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM2 20v-1a7 5 0 0 1 14 0v1m0-16a4 4 0 0 1 0 8m2 3q4 1 4 5",
   trophy: "M7 3h10v7a5 5 0 0 1-10 0z M7 5H3v2q0 5 5 5m9-7h4v2q0 5-5 5m-4 3v5m-4 1h8",
   settings: "M4 6h6m4 0h6M4 12h11m4 0h1M4 18h2m4 0h10M10 4v4m5 2v4M7 16v4",
   pilot: "M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21v-2a8 6 0 0 1 16 0v2",
@@ -57,13 +58,13 @@ interface HangarProps {
   busy: boolean; error: string; status: NetStatus; rooms: { room: string; count: number }[];
   today: ReturnType<typeof dailyChallenge>; complete: boolean;
   leaders: { all: Leader[]; daily: Leader[] } | null;
-  career: Career; saved: boolean;
+  career: Career; saved: boolean; squad: string; changeSquad: (code: string) => void;
   settings: () => void; controls: () => void;
 }
 
 export function Hangar({ name, color, hull, target, setName, setColor, setHull, select, launch, busy, error,
-  status, rooms, today, complete, leaders, settings, controls, career, saved }: HangarProps) {
-  const [panel, setPanel] = useState<"Leaderboard" | "Destination" | "Pilot record" | null>(null);
+  status, rooms, today, complete, leaders, settings, controls, career, saved, squad, changeSquad }: HangarProps) {
+  const [panel, setPanel] = useState<"Leaderboard" | "Destination" | "Pilot record" | "Squad" | null>(null);
   const [handle, setHandle] = useState("");
   const [invalid, setInvalid] = useState("");
   const pilots = rooms.reduce((n, r) => n + r.count, 0);
@@ -137,6 +138,7 @@ export function Hangar({ name, color, hull, target, setName, setColor, setHull, 
           <Icon name="target" /><span><b>{complete ? "Daily complete" : "Daily challenge"}</b>{today.goal.text} in {today.login}’s universe</span>
           {!complete && <Icon name="right" />}
         </button>
+        <button disabled={busy} onClick={() => setPanel("Squad")} aria-label="Squad"><Icon name="squad" />{squad ? "Squad · " + squad : "Squad"}</button>
         <button disabled={busy} onClick={controls}><Icon name="keys" />Controls</button>
         <a href="/explorer/">Explorer<Icon name="external" /></a>
       </footer>
@@ -144,6 +146,7 @@ export function Hangar({ name, color, hull, target, setName, setColor, setHull, 
 
     {panel && <HangarDialog title={panel} close={() => { setPanel(null); setInvalid(""); }}>
       {panel === "Pilot record" ? <PilotRecord career={career} saved={saved} />
+      : panel === "Squad" ? <SquadInvite code={squad} change={changeSquad} room={target === "trending" ? target : "u:" + target} />
       : panel === "Leaderboard" ? leaders ? <section className="orbit-leaders">
         <div><h2>All-time best</h2>{list(leaders.all)}</div>
         <div><h2>Today · {today.login}</h2>{list(leaders.daily)}</div>

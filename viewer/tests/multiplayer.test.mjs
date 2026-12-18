@@ -168,3 +168,28 @@ test('a host whose tab is hidden hands the aliens to a visible pilot, and a visi
   assert.ok(!(await Promise.race([b.next('host').then(() => true), new Promise(r => setTimeout(() => r(false), 100))])));
   a.ws.close(); b.ws.close(); await new Promise(r => server.close(r));
 });
+
+test('the relay advertises valid squads and rejects team kills while allowing rival kills', async t => {
+  const server = createServer(); attachMultiplayer(server);
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const url = `ws://127.0.0.1:${server.address().port}${PLAY_PATH}`;
+  const a = client(url), b = client(url), c = client(url);
+  t.after(async () => {
+    for (const p of [a, b, c]) p.ws.close();
+    await new Promise(r => server.close(r));
+  });
+  await Promise.all([a.open, b.open, c.open]);
+  const squad = 'abc12345';
+  a.send({ t: 'join', room: 'trending', name: 'A', squad, hull: 'echo' });
+  const wa = await a.next('welcome');
+  b.send({ t: 'join', room: 'trending', name: 'B', squad, hull: 'kestrel' });
+  const wb = await b.next('welcome'), joined = await a.next('joined');
+  assert.deepEqual([wa.squad, wb.peers[0].squad, joined.squad], [squad, squad, squad]);
+  assert.deepEqual([wb.peers[0].hull, joined.hull], ['echo', 'kestrel']);
+  c.send({ t: 'join', room: 'trending', name: 'C', squad: 'bad' });
+  const wc = await c.next('welcome');
+  assert.equal(wc.squad, '');
+  b.send({ t: 'killed', by: wa.id });
+  b.send({ t: 'killed', by: wc.id });
+  assert.equal((await a.next('killed')).by, wc.id);
+});

@@ -364,8 +364,10 @@ p.orbit-dock-readme { padding: 8px 10px; border-left: 2px solid rgba(159,232,255
   .orbit-dash i, .orbit-combo i { transition: none; }
 }
 
-.mission-next { font: 11px var(--o-mono); color: var(--o-good); }
+.orbit-squad, .mission-next { font: 11px var(--o-mono); color: var(--o-good); }
 .orbit-gate-arrow.waypoint span { color: var(--o-cyan); border-color: #74e2ff55; background: #061527dc; max-width: 32vw; overflow: hidden; text-overflow: ellipsis; }
 .orbit-gate-arrow.waypoint i { color: var(--o-cyan); }
+.orbit-board { max-height: calc(100dvh - 110px); overflow: auto; }
+.orbit-board .squad-invite button { padding: 8px; background: #25394e; border: 1px solid var(--o-line); border-radius: 6px; }
 .orbit-run-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 520px) { .orbit-run-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
